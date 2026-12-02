@@ -21,11 +21,11 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "@atproto/api": "0.32.9",
+    "@atproto/api": "0.32.11",
     "hls.js": "1.7.4"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@sveltejs/adapter-netlify": "7.1.0",
     "@sveltejs/kit": "3.4.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
@@ -34,8 +34,8 @@
     "@testing-library/svelte": "5.4.2",
     "happy-dom": "21.0.4",
     "jsdom": "31.0.1",
-    "svelte": "5.59.2",
-    "svelte-check": "4.7.8",
+    "svelte": "5.60.0",
+    "svelte-check": "4.7.9",
     "tailwindcss": "4.3.5",
     "tslib": "2.9.1",
     "typescript": "6.0.3",
@@ -53,5 +53,8 @@
   },
   "allowScripts": {
     "esbuild": false
+  },
+  "engine": {
+    "node": ">=27.0.0"
   }
 }
