@@ -21,7 +21,7 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "@atproto/api": "0.33.0",
+    "@atproto/api": "0.33.1",
     "hls.js": "1.7.4"
   },
   "devDependencies": {
