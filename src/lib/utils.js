@@ -200,10 +200,15 @@ export function processFeed(posts) {
     }
 
     if (thread.length > 1) {
-      items.push({ type: 'threadGroup', items: thread });
+      const itemKeys = thread.map(getFeedItemKey).filter(Boolean);
+      items.push({
+        type: 'threadGroup',
+        key: itemKeys.length ? `thread:${itemKeys.join('|')}` : `thread:${i}:${j}`,
+        items: thread,
+      });
       i = j;
     } else {
-      items.push({ type: 'post', item: current });
+      items.push({ type: 'post', key: getFeedItemKey(current) || `post:${i}`, item: current });
       i++;
     }
   }
@@ -280,6 +285,16 @@ export function getFeedItemKey(item) {
     return `${uri}|repost:${item.reason.by.did}`;
   }
   return uri;
+}
+
+export function getFeedEntryKey(entry) {
+  if (!entry) return null;
+  if (entry.key) return entry.key;
+  if (entry.type === 'threadGroup') {
+    const itemKeys = entry.items?.map(getFeedItemKey).filter(Boolean) ?? [];
+    return itemKeys.length ? `thread:${itemKeys.join('|')}` : null;
+  }
+  return getFeedItemKey(entry.item);
 }
 
 export function getFeedItemSortTime(item) {

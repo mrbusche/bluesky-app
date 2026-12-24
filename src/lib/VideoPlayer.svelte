@@ -1,6 +1,4 @@
 <script>
-  import { onMount } from 'svelte';
-
   import { createVideoPlayback } from './videoPlayback.js';
 
   const {
@@ -19,10 +17,13 @@
   let failed = $state(false);
   let player;
 
-  onMount(() => {
+  $effect(() => {
     if (!videoEl || !playlist) return;
     player = createVideoPlayback(videoEl, { playlist, autoplay, onError: () => (failed = true) });
-    return () => player.destroy();
+    return () => {
+      player?.destroy();
+      player = undefined;
+    };
   });
 
   function retry() {

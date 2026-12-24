@@ -7,7 +7,7 @@
   import { auth } from '#lib/auth.svelte.js';
   import FeedPost from '#lib/FeedPost.svelte';
   import UserProfileModal from '#lib/UserProfileModal.svelte';
-  import { flattenThread, toggleLike as toggleLikeUtil } from '#lib/utils';
+  import { flattenThread, getFeedItemKey, toggleLike as toggleLikeUtil } from '#lib/utils';
 
   import '../../../app.css';
 
@@ -108,7 +108,7 @@
         <a href="/" class="text-blue-400 hover:underline">Return home</a>
       </div>
     {:else}
-      {#each threadPosts as item (item.post.uri)}
+      {#each threadPosts as item (getFeedItemKey(item))}
         <FeedPost {item} isThreadView={true} onlike={toggleLike} onprofile={(e) => handleUserProfile(e.handle)} />
         {#if item !== threadPosts[threadPosts.length - 1]}
           <div class="mx-auto my-0 h-4 w-0.5 bg-gray-700"></div>
