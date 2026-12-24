@@ -1,7 +1,7 @@
 <script>
   import EmbedRenderer from './EmbedRenderer.svelte';
   import FeedPost from './FeedPost.svelte';
-  import { formatPostDate, renderTextWithLinks, sharePost } from './utils.js';
+  import { formatPostDate, getFeedItemKey, renderTextWithLinks, sharePost } from './utils.js';
 
   const { item, isThreadView = false, connectUp = false, connectDown = false, onlike, onprofile } = $props();
 
@@ -46,7 +46,11 @@
   <FeedPost item={{ post: rootPost }} isThreadView={true} connectDown={true} {onlike} {onprofile} />
 {/if}
 
-<article class="flex space-x-4 border-b border-gray-700 p-4 {isThreadView ? 'bg-gray-900' : ''} relative" id={item.post.uri}>
+<article
+  class="flex space-x-4 border-b border-gray-700 p-4 {isThreadView ? 'bg-gray-900' : ''} relative"
+  id={item.post.uri}
+  data-feed-key={isThreadView ? undefined : getFeedItemKey(item)}
+>
   <div class="relative flex flex-shrink-0 flex-col items-center self-stretch" style="width: 48px;">
     {#if effectiveConnectUp}
       <div class="absolute top-[-16px] left-1/2 h-[16px] w-0.5 -translate-x-1/2 bg-gray-600"></div>

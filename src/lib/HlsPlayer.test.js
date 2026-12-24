@@ -35,6 +35,14 @@ describe('VideoPlayer', () => {
   it.each([
     ['VideoPlayer', VideoPlayer],
     ['GifPlayer', GifPlayer],
+  ])('%s reserves the embed aspect ratio', (_name, Player) => {
+    const { container } = render(Player, { props: { aspectRatio: { width: 16, height: 9 } } });
+    expect(container.querySelector('video').style.aspectRatio).toBe('16 / 9');
+  });
+
+  it.each([
+    ['VideoPlayer', VideoPlayer],
+    ['GifPlayer', GifPlayer],
   ])('%s uses HLS.js when supported', async (_name, Player) => {
     hlsMock.isSupported.mockReturnValue(true);
 

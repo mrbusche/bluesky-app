@@ -10,12 +10,20 @@
     {#each images as img}
       {#if img.fullsize || img.thumb}
         {#if link}
-          <ImageLink href={img.fullsize || img.thumb} src={img.thumb || img.fullsize} alt={img.alt || 'Embedded image'} />
+          <ImageLink
+            href={img.fullsize || img.thumb}
+            src={img.thumb || img.fullsize}
+            alt={img.alt || 'Embedded image'}
+            aspectRatio={img.aspectRatio}
+          />
         {:else}
           <img
             src={img.thumb || img.fullsize}
             alt={img.alt || 'Embedded image'}
             class="h-auto w-full rounded-lg border border-gray-600 object-cover"
+            style:aspect-ratio={
+              img.aspectRatio?.width > 0 && img.aspectRatio?.height > 0 ? `${img.aspectRatio.width} / ${img.aspectRatio.height}` : undefined
+            }
           />
         {/if}
       {/if}

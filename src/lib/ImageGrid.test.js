@@ -30,6 +30,12 @@ describe('ImageGrid Component', () => {
     expect(img.getAttribute('alt')).toBe('Image 1');
   });
 
+  it.each([true, false])('reserves the image aspect ratio with link=%s', (link) => {
+    const images = [{ thumb: 'thumb.jpg', aspectRatio: { width: 4, height: 3 } }];
+    const { container } = render(ImageGrid, { props: { images, link } });
+    expect(container.querySelector('img').style.aspectRatio).toBe('4 / 3');
+  });
+
   it('should use thumb as fallback if fullsize is not provided', () => {
     const images = [{ thumb: 'thumb1.jpg', alt: 'Image 1' }];
     const { container } = render(ImageGrid, { props: { images, link: false } });

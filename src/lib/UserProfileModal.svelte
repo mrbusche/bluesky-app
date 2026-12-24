@@ -74,7 +74,7 @@
 <Modal bind:open {close} ariaLabel="Profile dialog">
   <div class="mb-4 flex items-start justify-between">
     <h2 id="profile-dialog-title" class="text-xl font-bold text-blue-400">Profile</h2>
-    <button type="button" onclick={close} class="text-2xl leading-none text-gray-400 hover:text-white" aria-label="Close"> &times; </button>
+    <button type="button" onclick={close} class="text-2xl leading-none text-gray-400 hover:text-white" aria-label="Close">&times;</button>
   </div>
 
   {#if isLoading}

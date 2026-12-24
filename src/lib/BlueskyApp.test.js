@@ -1,0 +1,138 @@
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+
+const mocks = vi.hoisted(() => ({
+  getTimeline: vi.fn(),
+  getRecord: vi.fn(),
+  putRecord: vi.fn(),
+}));
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('./auth.svelte.js', () => ({
+  auth: {
+    session: { did: 'did:example:me', handle: 'me.test' },
+    isLoading: false,
+    init: vi.fn(),
+    agent: {
+      getTimeline: mocks.getTimeline,
+      com: { atproto: { repo: { getRecord: mocks.getRecord, putRecord: mocks.putRecord } } },
+    },
+  },
+}));
+
+import BlueskyApp from './BlueskyApp.svelte';
+
+const post = (uri, indexedAt) => ({
+  post: {
+    uri,
+    indexedAt,
+    author: { did: 'did:example:author', handle: 'author.test' },
+    record: { text: uri, createdAt: indexedAt },
+  },
+});
+
+let scrollIntoView;
+
+describe('timeline restoration', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    window.scrollBy = vi.fn();
+    window.scrollTo = vi.fn();
+    mocks.getRecord.mockRejectedValue({ status: 404 });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('stops at the timestamp floor when all saved anchors are gone', async () => {
+    localStorage.setItem(
+      'bsky_read_checkpoint',
+      JSON.stringify({
+        anchors: [{ key: 'deleted' }],
+        targetSortAt: Date.parse('2024-01-02T00:00:00Z'),
+        savedAt: 123,
+      }),
+    );
+    mocks.getTimeline
+      .mockResolvedValueOnce({ data: { feed: [post('new', '2024-01-03T00:00:00Z')], cursor: 'next' } })
+      .mockResolvedValueOnce({ data: { feed: [post('old', '2024-01-01T23:00:00Z')], cursor: 'older' } });
+
+    render(BlueskyApp);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(mocks.getTimeline).toHaveBeenCalledTimes(2);
+    expect(scrollIntoView.mock.instances[0].dataset.feedKey).toBe('old');
+  });
+
+  it.each([
+    [300, 'local'],
+    [100, 'remote'],
+  ])('restores the latest saved checkpoint when local savedAt is %s', async (localSavedAt, expected) => {
+    localStorage.setItem(
+      'bsky_read_checkpoint',
+      JSON.stringify({
+        anchors: [{ key: 'local' }],
+        targetSortAt: 1,
+        savedAt: localSavedAt,
+      }),
+    );
+    mocks.getRecord.mockResolvedValue({
+      data: { value: { checkpoint: { anchors: [{ key: 'remote' }], targetSortAt: 1, savedAt: 200 } } },
+    });
+    mocks.getTimeline.mockResolvedValue({
+      data: { feed: [post('local', '2024-01-03T00:00:00Z'), post('remote', '2024-01-02T00:00:00Z')] },
+    });
+    render(BlueskyApp);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.instances[0].dataset.feedKey).toBe(expected);
+  });
+
+  it('saves visible and following timeline anchors after a user scroll', async () => {
+    const repost = post('same', '2024-01-02T00:00:00Z');
+    repost.reason = {
+      $type: 'app.bsky.feed.defs#reasonRepost',
+      by: { did: 'did:example:reposter', handle: 'reposter.test' },
+      indexedAt: '2024-01-03T00:00:00Z',
+    };
+    mocks.getTimeline.mockResolvedValue({
+      data: { feed: [repost, post('same', '2024-01-02T00:00:00Z')] },
+    });
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 100 });
+    render(BlueskyApp);
+    await waitFor(() => expect(document.body.textContent).not.toContain('Restoring position...'));
+    await fireEvent.wheel(window);
+    await fireEvent.scroll(window);
+    await fireEvent(window, new Event('pagehide'));
+    const saved = JSON.parse(localStorage.getItem('bsky_read_checkpoint'));
+    expect(saved.anchors.map((anchor) => anchor.key)).toEqual(['same|repost:did:example:reposter', 'same']);
+    expect(saved.targetSortAt).toBe(Date.parse('2024-01-03T00:00:00Z'));
+    rect.mockRestore();
+  });
+
+  it('does not save or jump while startup is pending after user interaction', async () => {
+    const checkpoint = { anchors: [{ key: 'old' }], targetSortAt: 123, savedAt: 123 };
+    localStorage.setItem('bsky_read_checkpoint', JSON.stringify(checkpoint));
+    mocks.getTimeline.mockResolvedValue({ data: { feed: [post('old', '2024-01-01T00:00:00Z')] } });
+    let finishRemote;
+    mocks.getRecord.mockReturnValue(
+      new Promise((resolve) => {
+        finishRemote = resolve;
+      }),
+    );
+
+    render(BlueskyApp);
+    await waitFor(() => expect(mocks.getRecord).toHaveBeenCalled());
+    await fireEvent.wheel(window);
+    await fireEvent.scroll(window);
+    await fireEvent(window, new Event('pagehide'));
+    expect(JSON.parse(localStorage.getItem('bsky_read_checkpoint'))).toEqual(checkpoint);
+    expect(mocks.putRecord).not.toHaveBeenCalled();
+    finishRemote({ data: { value: null } });
+    await waitFor(() => expect(document.body.textContent).not.toContain('Restoring position...'));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+});

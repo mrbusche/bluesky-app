@@ -265,3 +265,82 @@ export async function sharePost(post) {
     }
   }
 }
+
+export function getTimelineSortTimestampMs(item) {
+  const ts = item?.reason?.indexedAt || item?.post?.indexedAt || item?.post?.record?.createdAt;
+  if (!ts) return null;
+  const ms = Date.parse(ts);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export function getFeedItemKey(item) {
+  const uri = item?.post?.uri;
+  if (!uri) return null;
+  if (item.reason?.$type === 'app.bsky.feed.defs#reasonRepost' && item.reason.by?.did) {
+    return `${uri}|repost:${item.reason.by.did}`;
+  }
+  return uri;
+}
+
+export function getFeedItemSortTime(item) {
+  return getTimelineSortTimestampMs(item) ?? 0;
+}
+
+export function findRestoreTarget(items, checkpoint, crossedFloor = false) {
+  if (!checkpoint || !items.length) return null;
+  for (const anchor of checkpoint.anchors || []) {
+    const index = items.findIndex((item) => getFeedItemKey(item) === anchor.key);
+    if (index !== -1) return { index, exact: true };
+  }
+  if (!crossedFloor || !Number.isFinite(checkpoint.targetSortAt) || checkpoint.targetSortAt <= 0) return null;
+
+  let index = -1;
+  let distance = Infinity;
+  items.forEach((item, i) => {
+    const time = getFeedItemSortTime(item);
+    if (time && Math.abs(time - checkpoint.targetSortAt) < distance) {
+      index = i;
+      distance = Math.abs(time - checkpoint.targetSortAt);
+    }
+  });
+  return index < 0 ? null : { index, exact: false };
+}
+
+export function findCheckpointTarget(rawPosts, checkpoint) {
+  if (!checkpoint) return null;
+
+  // 1. Exact match against any saved anchor (top visible post + next few posts)
+  const anchors = checkpoint.anchors?.length ? checkpoint.anchors : checkpoint.uri ? [checkpoint.uri] : [];
+
+  for (const uri of anchors) {
+    const el = document.getElementById(uri);
+    if (el) return { element: el, uri, exact: true };
+  }
+
+  // 2. Timestamp floor: only fall back once we've fetched past targetTimestamp
+  const targetTs = checkpoint.postTimestamp;
+  if (!Number.isFinite(targetTs) || rawPosts.length === 0) return null;
+
+  const oldestFetchedTs = getTimelineSortTimestampMs(rawPosts[rawPosts.length - 1]);
+  if (oldestFetchedTs === null || oldestFetchedTs > targetTs) {
+    return null; // Haven't reached the saved time window yet; keep fetching
+  }
+
+  // Find the rendered post closest to targetTs
+  let best = null;
+  let minDiff = Number.POSITIVE_INFINITY;
+
+  for (const el of document.querySelectorAll('main article[id]')) {
+    const post = rawPosts.find((item) => item.post.uri === el.id);
+    const ts = getTimelineSortTimestampMs(post);
+    if (ts === null) continue;
+
+    const diff = Math.abs(ts - targetTs);
+    if (diff < minDiff) {
+      minDiff = diff;
+      best = { element: el, uri: el.id, timestamp: ts, exact: false };
+    }
+  }
+
+  return best;
+}

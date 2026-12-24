@@ -30,11 +30,11 @@
   {#if embed.$type === 'app.bsky.embed.video#view' && embed.playlist}
     {#if embed.presentation === 'gif'}
       <div class={className}>
-        <GifPlayer playlist={embed.playlist} poster={embed.thumbnail} alt={embed.alt} />
+        <GifPlayer playlist={embed.playlist} poster={embed.thumbnail} alt={embed.alt} aspectRatio={embed.aspectRatio} />
       </div>
     {:else}
       <div class={className}>
-        <VideoPlayer playlist={embed.playlist} poster={embed.thumbnail} />
+        <VideoPlayer playlist={embed.playlist} poster={embed.thumbnail} aspectRatio={embed.aspectRatio} />
       </div>
     {/if}
   {/if}
@@ -77,11 +77,16 @@
     {#if embed.media?.$type === 'app.bsky.embed.video#view' && embed.media.playlist}
       {#if embed.media.presentation === 'gif'}
         <div class={className}>
-          <GifPlayer playlist={embed.media.playlist} poster={embed.media.thumbnail} alt={embed.media.alt} />
+          <GifPlayer
+            playlist={embed.media.playlist}
+            poster={embed.media.thumbnail}
+            alt={embed.media.alt}
+            aspectRatio={embed.media.aspectRatio}
+          />
         </div>
       {:else}
         <div class={className}>
-          <VideoPlayer playlist={embed.media.playlist} poster={embed.media.thumbnail} />
+          <VideoPlayer playlist={embed.media.playlist} poster={embed.media.thumbnail} aspectRatio={embed.media.aspectRatio} />
         </div>
       {/if}
     {/if}
