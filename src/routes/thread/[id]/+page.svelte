@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
+  import { getAbortSignal } from 'svelte';
 
   import { auth } from '#lib/auth.svelte.js';
   import FeedPost from '#lib/FeedPost.svelte';
@@ -21,7 +22,7 @@
 
   $effect(() => {
     if (auth.agent && uri) {
-      fetchThread();
+      fetchThread(getAbortSignal());
     }
   });
 
@@ -33,14 +34,15 @@
     }
   });
 
-  async function fetchThread() {
+  async function fetchThread(signal) {
     loading = true;
     try {
-      const { data } = await auth.agent.getPostThread({ uri: uri });
+      const { data } = await auth.agent.getPostThread({ uri: uri }, { signal });
       if (data.thread) {
         threadPosts = flattenThread(data.thread);
       }
     } catch (e) {
+      if (e?.name === 'AbortError' || signal?.aborted) return;
       console.error('Fetch thread error:', e);
       error = 'Failed to fetch thread data.';
     } finally {
