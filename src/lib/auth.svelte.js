@@ -77,6 +77,7 @@ class AuthState {
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem('blueskyLastViewedPostTimestamp');
     localStorage.removeItem('blueskyLastViewedPostUri');
+    localStorage.removeItem('bsky_read_checkpoint');
     this.session = null;
     this.agent = null;
     // Optional: reload page to clear all state

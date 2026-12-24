@@ -60,7 +60,8 @@
           required
         />
         <p class="mt-2 text-xs text-gray-500">
-          Use an <Link href="https://bsky.app/settings/app-passwords" class="text-blue-400 hover:underline">App Password</Link> for security.
+          Use an <Link href="https://bsky.app/settings/app-passwords" class="text-blue-400 hover:underline">App Password</Link> for
+          security.
         </p>
       </div>
       <button

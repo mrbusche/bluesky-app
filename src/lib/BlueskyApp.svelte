@@ -6,7 +6,7 @@
   import FeedPost from './FeedPost.svelte';
   import LoginForm from './LoginForm.svelte';
   import UserProfileModal from './UserProfileModal.svelte';
-  import { processFeed, toggleLike as toggleLikeUtil } from './utils.js';
+  import { findRestoreTarget, getFeedItemKey, getFeedItemSortTime, processFeed, toggleLike as toggleLikeUtil } from './utils.js';
 
   // --- Svelte State Management ---
   let rawPosts = $state([]);
@@ -15,8 +15,12 @@
 
   // UI State
   let isFetchingMore = $state(false);
-  let isRestoringScroll = $state(false);
+  let isRestoringScroll = $state(true);
   let isSyncing = $state(false);
+  let writesEnabled = false;
+  let userInteracted = false;
+  let lastPageSortTime = 0;
+  let queuedSync = undefined;
 
   // Profile view state
   let showProfile = $state(false);
@@ -25,6 +29,7 @@
   // --- Constants ---
   const LAST_VIEWED_POST_TIMESTAMP_KEY = 'blueskyLastViewedPostTimestamp';
   const LAST_VIEWED_POST_URI_KEY = 'blueskyLastViewedPostUri';
+  const CHECKPOINT_KEY = 'bsky_read_checkpoint';
 
   // Custom AT Protocol Collection for syncing
   // We use a specific NSID (Namespace ID) to store this app's data
@@ -38,16 +43,12 @@
       window.addEventListener('pagehide', flushPendingScrollSave);
     }
 
-    await auth.init();
-    if (auth.session) {
-      await fetchTimeline();
-      await tick();
-      ensurePostObserver();
-      observeRenderedPosts();
-      // First try local restore (fastest)
-      await restoreScrollPosition();
-      // Then check remote to see if another device is ahead
-      await checkRemoteScrollPosition();
+    try {
+      await auth.init();
+      if (auth.session) await initializeTimeline();
+    } finally {
+      isRestoringScroll = false;
+      writesEnabled = userInteracted;
     }
   });
 
@@ -70,15 +71,30 @@
   });
 
   async function handleLoginSuccess() {
+    isRestoringScroll = true;
+    writesEnabled = false;
+    userInteracted = false;
     try {
-      await fetchTimeline();
-      await tick();
-      ensurePostObserver();
-      observeRenderedPosts();
-      await restoreScrollPosition();
-      await checkRemoteScrollPosition();
+      await initializeTimeline();
     } catch (error) {
       console.error('Error during login success handling:', error);
+    } finally {
+      isRestoringScroll = false;
+      writesEnabled = userInteracted;
+    }
+  }
+
+  async function initializeTimeline() {
+    await fetchTimeline();
+    await tick();
+    ensurePostObserver();
+    observeRenderedPosts();
+    const local = readCheckpoint();
+    const remote = await getRemoteCheckpoint();
+    const checkpoint = remote && (!local || remote.savedAt > local.savedAt) ? remote : local;
+    if (!userInteracted && checkpoint) {
+      if (checkpoint === remote) localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(remote));
+      await restoreScrollPosition(checkpoint);
     }
   }
 
@@ -97,6 +113,11 @@
       }
 
       const response = await auth.agent.getTimeline(params);
+      lastPageSortTime =
+        [...response.data.feed]
+          .reverse()
+          .map(getFeedItemSortTime)
+          .find((time) => time > 0) || 0;
       if (response.data.feed.length > 0) {
         const newPosts = response.data.feed.filter((item) => {
           if (!item.post) return false;
@@ -109,7 +130,6 @@
         });
 
         rawPosts.push(...newPosts);
-        displayItems = processFeed(rawPosts);
         timelineCursor = response.data.cursor;
       } else {
         timelineCursor = null;
@@ -130,7 +150,7 @@
       clearTimeout(scrollSaveTimeout);
       scrollSaveTimeout = undefined;
     }
-    saveLocalScrollPosition();
+    if (writesEnabled && !isRestoringScroll) saveLocalScrollPosition();
   }
 
   function handleVisibilityChange() {
@@ -140,7 +160,7 @@
   }
 
   $effect(() => {
-    if (!auth.session) return;
+    if (!auth.session || !displayItems.length) return;
 
     tick().then(() => {
       ensurePostObserver();
@@ -164,10 +184,10 @@
 
   function getFirstVisiblePostUriByScan() {
     const headerHeight = getHeaderHeight();
-    const firstVisiblePost = Array.from(document.querySelectorAll('main article[id]')).find(
+    const firstVisiblePost = Array.from(document.querySelectorAll('main article[data-feed-key]')).find(
       (el) => el.getBoundingClientRect().bottom > headerHeight,
     );
-    return firstVisiblePost ? firstVisiblePost.id : null;
+    return firstVisiblePost?.dataset.feedKey || null;
   }
 
   function getCurrentPositionUri() {
@@ -180,7 +200,7 @@
   function updateCurrentVisiblePostUri(allowFallbackScan = false) {
     const headerHeight = getHeaderHeight();
     let closestElement = null;
-    let closestDistance = Number.POSITIVE_INFINITY;
+    let closestTop = Number.POSITIVE_INFINITY;
 
     for (const el of Array.from(visiblePostElements)) {
       if (!el.isConnected) {
@@ -193,15 +213,14 @@
       const rect = el.getBoundingClientRect();
       if (rect.bottom <= headerHeight) continue;
 
-      const distance = Math.abs(rect.top - headerHeight);
-      if (distance < closestDistance) {
-        closestDistance = distance;
+      if (rect.top < closestTop) {
+        closestTop = rect.top;
         closestElement = el;
       }
     }
 
-    if (closestElement?.id) {
-      currentVisiblePostUri = closestElement.id;
+    if (closestElement?.dataset.feedKey) {
+      currentVisiblePostUri = closestElement.dataset.feedKey;
       return;
     }
 
@@ -213,7 +232,7 @@
   function observeRenderedPosts() {
     if (!postObserver) return;
 
-    const postElements = document.querySelectorAll('main article[id]');
+    const postElements = document.querySelectorAll('main article[data-feed-key]');
     postElements.forEach((el) => {
       if (!observedPostElements.has(el)) {
         postObserver.unobserve(el);
@@ -247,7 +266,7 @@
       },
       {
         root: null,
-        rootMargin: `-${topOffset}px 0px -70% 0px`,
+        rootMargin: `-${topOffset}px 0px 0px 0px`,
         threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
       },
     );
@@ -257,6 +276,7 @@
   }
 
   function handleScroll() {
+    if (isRestoringScroll || !writesEnabled) return;
     // 1. Infinite Scroll Check
     if (window.innerHeight + window.scrollY >= document.documentElement.offsetHeight - 500) {
       if (!isFetchingMore && timelineCursor) {
@@ -273,76 +293,105 @@
 
     if (remoteSyncTimeout) clearTimeout(remoteSyncTimeout);
 
-    if (isAtTop) {
-      // Immediate sync if user purposely scrolls to top
-      syncToRepo(null); // null indicates "top"
-    } else {
-      // Debounce sync for 3 seconds to avoid rate limits
-      remoteSyncTimeout = setTimeout(() => {
-        const currentUri = getCurrentPositionUri();
-        if (currentUri) {
-          syncToRepo(currentUri);
-        }
-      }, 3000);
-    }
+    remoteSyncTimeout = setTimeout(
+      () => {
+        const checkpoint = saveLocalScrollPosition();
+        if (checkpoint) syncToRepo(checkpoint);
+      },
+      isAtTop ? 0 : 3000,
+    );
+  }
+
+  function handleUserScrollIntent(event) {
+    if (event.type === 'keydown' && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
+    if (event.type === 'keydown' && (event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)))
+      return;
+    userInteracted = true;
+    if (!isRestoringScroll) writesEnabled = true;
+  }
+
+  function getRenderedItems() {
+    return displayItems.flatMap((entry) =>
+      entry.type === 'threadGroup' ? [entry.items[entry.items.length - 1], entry.items[0]] : [entry.item],
+    );
   }
 
   function saveLocalScrollPosition() {
-    const postUri = getCurrentPositionUri();
-    if (postUri) {
-      localStorage.setItem(LAST_VIEWED_POST_URI_KEY, postUri);
-      const post = rawPosts.find((item) => item.post.uri === postUri);
-      if (post?.post?.record?.createdAt) {
-        const timestamp = new Date(post.post.record.createdAt).getTime();
-        localStorage.setItem(LAST_VIEWED_POST_TIMESTAMP_KEY, timestamp.toString());
-      }
+    if (isRestoringScroll || !writesEnabled) return null;
+    currentVisiblePostUri = getFirstVisiblePostUriByScan() || currentVisiblePostUri;
+    const items = getRenderedItems();
+    const index = items.findIndex((item) => getFeedItemKey(item) === getCurrentPositionUri());
+    if (index < 0 && window.scrollY >= 50) return null;
+    const anchors =
+      index < 0
+        ? []
+        : items.slice(index, index + 8).map((item) => ({
+            key: getFeedItemKey(item),
+            sortAt: getFeedItemSortTime(item),
+          }));
+    const checkpoint = {
+      anchors,
+      uri: index < 0 ? null : items[index].post.uri,
+      targetSortAt: anchors[0]?.sortAt || 0,
+      savedAt: Date.now(),
+      atTop: window.scrollY < 50,
+    };
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoint));
+    if (index >= 0) {
+      localStorage.setItem(LAST_VIEWED_POST_URI_KEY, items[index].post.uri);
+      localStorage.setItem(LAST_VIEWED_POST_TIMESTAMP_KEY, String(checkpoint.targetSortAt));
     }
+    return checkpoint;
   }
 
-  // Write to AT Protocol Repo
-  async function syncToRepo(uri) {
-    if (!auth.session || isSyncing) return;
-
-    // Find timestamp for the URI to store alongside it
-    let timestamp = Date.now();
-    if (uri) {
-      const post = rawPosts.find((item) => item.post.uri === uri);
-      if (post?.post?.record?.createdAt) {
-        timestamp = new Date(post.post.record.createdAt).getTime();
-      }
-    } else {
-      // If uri is null (top of feed), use current time
-      timestamp = Date.now();
+  async function syncToRepo(checkpoint) {
+    if (!auth.session || isRestoringScroll || !writesEnabled) return;
+    if (isSyncing) {
+      queuedSync = checkpoint;
+      return;
     }
-
     try {
       isSyncing = true;
-
-      // We use com.atproto.repo.putRecord to create or update a custom record
       await auth.agent.com.atproto.repo.putRecord({
         repo: auth.session.did,
         collection: SYNC_COLLECTION,
         rkey: SYNC_RKEY,
-        // validate: false is CRITICAL for custom collections not in the official lexicon
         validate: false,
         record: {
           $type: SYNC_COLLECTION,
-          lastViewedUri: uri,
-          lastViewedAt: new Date().toISOString(),
-          postTimestamp: timestamp,
+          lastViewedUri: checkpoint.atTop ? null : checkpoint.uri,
+          lastViewedAt: new Date(checkpoint.savedAt).toISOString(),
+          postTimestamp: checkpoint.targetSortAt,
+          checkpoint,
           device: 'web-client',
         },
       });
-      console.log('Synced position to repo:', uri || 'Top of feed');
     } catch (e) {
       console.warn('Failed to sync to repo (rate limit or permission):', e);
     } finally {
       isSyncing = false;
+      if (queuedSync) {
+        const next = queuedSync;
+        queuedSync = undefined;
+        syncToRepo(next);
+      }
     }
   }
 
-  // Fetch remote position and restore if it's newer/different
-  async function checkRemoteScrollPosition() {
+  function readCheckpoint() {
+    try {
+      const checkpoint = JSON.parse(localStorage.getItem(CHECKPOINT_KEY));
+      if (checkpoint && Array.isArray(checkpoint.anchors) && Number.isFinite(checkpoint.savedAt)) return checkpoint;
+    } catch {
+      // Fall back to the legacy position.
+    }
+    const uri = localStorage.getItem(LAST_VIEWED_POST_URI_KEY);
+    const timestamp = Number(localStorage.getItem(LAST_VIEWED_POST_TIMESTAMP_KEY));
+    if (!uri && !timestamp) return null;
+    return { anchors: uri ? [{ key: uri }] : [], targetSortAt: timestamp, savedAt: 0, legacy: true };
+  }
+
+  async function getRemoteCheckpoint() {
     try {
       const { data } = await auth.agent.com.atproto.repo.getRecord({
         repo: auth.session.did,
@@ -350,125 +399,51 @@
         rkey: SYNC_RKEY,
       });
 
-      if (data?.value?.lastViewedUri) {
-        console.log('Found remote scroll position:', data.value);
-
-        // Logic: You might want to compare timestamps here to decide
-        // whether to overwrite the local position.
-        // For now, we simply save it to local storage so it's picked up
-        // by the standard restore logic or apply it if we are at the top.
-
-        const remoteUri = data.value.lastViewedUri;
-        const currentLocal = localStorage.getItem(LAST_VIEWED_POST_URI_KEY);
-
-        if (remoteUri !== currentLocal) {
-          // Optionally ask user or auto-jump.
-          // Here we update local storage so next reload uses it,
-          // or we could call restoreScrollPosition() immediately.
-          localStorage.setItem(LAST_VIEWED_POST_URI_KEY, remoteUri);
-          if (data.value.postTimestamp) {
-            localStorage.setItem(LAST_VIEWED_POST_TIMESTAMP_KEY, data.value.postTimestamp.toString());
-          }
-
-          // If we are currently at the top, jump to the remote position automatically
-          if (window.scrollY < 100) {
-            await restoreScrollPosition();
-          }
-        }
-      }
+      const value = data?.value;
+      if (!value) return null;
+      const checkpoint = value.checkpoint;
+      if (checkpoint && Array.isArray(checkpoint.anchors) && Number.isFinite(checkpoint.savedAt)) return checkpoint;
+      const savedAt = Date.parse(value.lastViewedAt);
+      if (!Number.isFinite(savedAt)) return null;
+      return {
+        anchors: value.lastViewedUri ? [{ key: value.lastViewedUri }] : [],
+        targetSortAt: Number(value.postTimestamp) || 0,
+        savedAt,
+        atTop: !value.lastViewedUri,
+        legacy: true,
+      };
     } catch (e) {
-      // It's normal to fail if the record doesn't exist yet
       if (e.status !== 404) console.warn('Could not fetch remote scroll position:', e);
+      return null;
     }
   }
 
-  function getPostTimestampMs(item) {
-    const createdAt = item?.post?.record?.createdAt;
-    if (!createdAt) return null;
-    const timestamp = new Date(createdAt).getTime();
-    return Number.isFinite(timestamp) ? timestamp : null;
-  }
-
-  function findClosestRenderedPostByTimestamp(targetTimestamp) {
-    const postElements = document.querySelectorAll('main article[id]');
-    let closestElement = null;
-    let closestUri = null;
-    let closestTimestamp = null;
-    let minDiff = Number.POSITIVE_INFINITY;
-
-    for (const element of postElements) {
-      const uri = element.id;
-      const post = rawPosts.find((item) => item.post.uri === uri);
-      if (!post) continue;
-
-      const postTimestamp = getPostTimestampMs(post);
-      if (postTimestamp === null) continue;
-
-      const diff = Math.abs(postTimestamp - targetTimestamp);
-      if (diff < minDiff) {
-        minDiff = diff;
-        closestElement = element;
-        closestUri = uri;
-        closestTimestamp = postTimestamp;
-      }
+  async function restoreScrollPosition(checkpoint) {
+    if (checkpoint.atTop) {
+      window.scrollTo(0, 0);
+      return;
     }
-
-    if (!closestElement || !closestUri || closestTimestamp === null) return null;
-    return { element: closestElement, uri: closestUri, timestamp: closestTimestamp };
-  }
-
-  async function findElementWithTimelineFetch(matchFn) {
-    let attempts = 0;
-    const MAX_FETCH_ATTEMPTS = 10;
-
-    while (attempts <= MAX_FETCH_ATTEMPTS) {
-      await tick();
-      const match = matchFn();
-      if (match) return match;
-
-      if (!timelineCursor || attempts === MAX_FETCH_ATTEMPTS) break;
-      await fetchTimeline();
-      attempts++;
-    }
-
-    return null;
-  }
-
-  async function restoreScrollPosition() {
-    const savedUri = localStorage.getItem(LAST_VIEWED_POST_URI_KEY);
-    const savedTimestampRaw = localStorage.getItem(LAST_VIEWED_POST_TIMESTAMP_KEY);
-    const savedTimestamp = savedTimestampRaw ? Number.parseInt(savedTimestampRaw, 10) : Number.NaN;
-    const hasTimestamp = Number.isFinite(savedTimestamp);
-
-    if (!savedUri && !hasTimestamp) return;
-
-    isRestoringScroll = true;
     try {
-      // 1. Try URI Match
-      if (savedUri) {
-        const elementToRestore = await findElementWithTimelineFetch(() => document.getElementById(savedUri));
-        if (elementToRestore) {
-          scrollToElement(elementToRestore);
-          currentVisiblePostUri = savedUri;
+      for (let attempts = 0; attempts <= 10 && !userInteracted; attempts++) {
+        await tick();
+        const items = getRenderedItems();
+        const exhausted = !timelineCursor || attempts === 10;
+        const crossedFloor = !checkpoint.legacy && lastPageSortTime > 0 && lastPageSortTime <= checkpoint.targetSortAt;
+        const match = findRestoreTarget(items, checkpoint, crossedFloor || exhausted);
+        if (match) {
+          const key = getFeedItemKey(items[match.index]);
+          const element = Array.from(document.querySelectorAll('main article[data-feed-key]')).find((el) => el.dataset.feedKey === key);
+          if (element) {
+            scrollToElement(element);
+            currentVisiblePostUri = key;
+          }
           return;
         }
-      }
-
-      // 2. Fallback to closest timestamp match among rendered posts
-      if (hasTimestamp) {
-        const closestMatch = await findElementWithTimelineFetch(() => findClosestRenderedPostByTimestamp(savedTimestamp));
-        if (closestMatch) {
-          scrollToElement(closestMatch.element);
-          currentVisiblePostUri = closestMatch.uri;
-          localStorage.setItem(LAST_VIEWED_POST_URI_KEY, closestMatch.uri);
-          localStorage.setItem(LAST_VIEWED_POST_TIMESTAMP_KEY, closestMatch.timestamp.toString());
-          return;
-        }
+        if (exhausted || crossedFloor) break;
+        await fetchTimeline();
       }
     } catch (error) {
       console.error('Error restoring scroll position:', error);
-    } finally {
-      isRestoringScroll = false;
     }
   }
 
@@ -512,7 +487,12 @@
   }
 </script>
 
-<svelte:window onscroll={handleScroll} />
+<svelte:window
+  onscroll={handleScroll}
+  onwheel={handleUserScrollIntent}
+  ontouchmove={handleUserScrollIntent}
+  onkeydown={handleUserScrollIntent}
+/>
 
 {#if isRestoringScroll}
   <div class="fixed right-4 bottom-4 z-20 flex items-center space-x-2 rounded-lg bg-gray-700 px-4 py-2 text-white shadow-lg">

@@ -3,7 +3,7 @@
 
   // GifPlayer - Renders animated GIFs that come as video embeds with presentation='gif'
   // GIFs in Bluesky use the same HLS playlist format as videos, but should loop and play automatically
-  const { playlist, poster = '', alt = 'Animated GIF', ...rest } = $props();
+  const { playlist, poster = '', alt = 'Animated GIF', aspectRatio, ...rest } = $props();
 
   let videoEl = undefined;
   let hls;
@@ -68,6 +68,7 @@
   preload="metadata"
   class="h-auto w-full rounded-lg border border-gray-600"
   {...rest}
+  style:aspect-ratio={aspectRatio?.width > 0 && aspectRatio?.height > 0 ? `${aspectRatio.width} / ${aspectRatio.height}` : undefined}
   aria-label={alt}
 >
   Your browser does not support the video tag.

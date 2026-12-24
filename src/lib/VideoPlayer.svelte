@@ -10,6 +10,7 @@
     playsinline = true,
     muted = false,
     autoplay = false,
+    aspectRatio,
     ...rest
   } = $props();
 
@@ -76,6 +77,7 @@
   {muted}
   {...rest}
   class="h-auto w-full rounded-lg border border-gray-600"
+  style:aspect-ratio={aspectRatio?.width > 0 && aspectRatio?.height > 0 ? `${aspectRatio.width} / ${aspectRatio.height}` : undefined}
 >
   Your browser does not support the video tag.
 </video>
