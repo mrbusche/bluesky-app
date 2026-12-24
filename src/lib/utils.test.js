@@ -1,6 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { escapeHtml, formatPostDate, isExternalUrl, renderTextWithLinks, sharePost, toggleLike } from './utils.js';
+import {
+  escapeHtml,
+  formatPostDate,
+  getFeedEntryKey,
+  isExternalUrl,
+  processFeed,
+  renderTextWithLinks,
+  sharePost,
+  toggleLike,
+} from './utils.js';
+
+describe('feed entry keys', () => {
+  it('creates a stable key for posts and thread groups', () => {
+    const reply = (uri, parentUri) => ({
+      post: { uri, author: { did: 'did:example:author' } },
+      reply: { parent: { uri: parentUri } },
+    });
+    const first = reply('at://first', 'at://second');
+    const second = reply('at://second', 'at://root');
+
+    const entries = processFeed([first, second]);
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0].type).toBe('threadGroup');
+    expect(getFeedEntryKey(entries[0])).toBe('thread:at://first|at://second');
+  });
+});
 
 describe('isExternalUrl', () => {
   it('should return true for http URLs', () => {

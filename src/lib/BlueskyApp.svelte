@@ -6,7 +6,14 @@
   import FeedPost from './FeedPost.svelte';
   import LoginForm from './LoginForm.svelte';
   import UserProfileModal from './UserProfileModal.svelte';
-  import { findRestoreTarget, getFeedItemKey, getFeedItemSortTime, processFeed, toggleLike as toggleLikeUtil } from './utils.js';
+  import {
+    findRestoreTarget,
+    getFeedEntryKey,
+    getFeedItemKey,
+    getFeedItemSortTime,
+    processFeed,
+    toggleLike as toggleLikeUtil,
+  } from './utils.js';
 
   // --- Svelte State Management ---
   let rawPosts = $state([]);
@@ -535,7 +542,7 @@
       </header>
 
       <main>
-        {#each displayItems as entry}
+        {#each displayItems as entry (getFeedEntryKey(entry))}
           {#if entry.type === 'threadGroup'}
             <div class="border-b border-gray-700 bg-gray-800/30">
               <FeedPost

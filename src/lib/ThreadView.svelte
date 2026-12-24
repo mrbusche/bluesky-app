@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
 
-  import { flattenThread } from '#lib/utils';
+  import { flattenThread, getFeedItemKey } from '#lib/utils';
 
   import FeedPost from './FeedPost.svelte';
 
@@ -85,7 +85,7 @@
     {:else if error}
       <div class="p-4 text-center text-red-400">{error}</div>
     {:else}
-      {#each threadPosts as item (item.post.uri)}
+      {#each threadPosts as item (getFeedItemKey(item))}
         <FeedPost {item} isThreadView={true} onlike={onLike} onprofile={(e) => onProfile(e.handle)} />
         {#if item !== threadPosts[threadPosts.length - 1]}
           <div class="mx-auto my-0 h-4 w-0.5 bg-gray-700"></div>
