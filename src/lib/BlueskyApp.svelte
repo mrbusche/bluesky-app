@@ -21,6 +21,7 @@
   let userInteracted = false;
   let lastPageSortTime = 0;
   let queuedSync = undefined;
+  let timelineAbortController = null;
 
   // Profile view state
   let showProfile = $state(false);
@@ -53,6 +54,8 @@
   });
 
   onDestroy(() => {
+    timelineAbortController?.abort();
+
     if (scrollSaveTimeout) clearTimeout(scrollSaveTimeout);
     if (remoteSyncTimeout) clearTimeout(remoteSyncTimeout);
 
@@ -99,12 +102,15 @@
   }
 
   function handleLogout() {
+    timelineAbortController?.abort();
     auth.logout();
   }
 
   async function fetchTimeline() {
     if (isFetchingMore || !auth.session) return;
     isFetchingMore = true;
+    timelineAbortController?.abort();
+    timelineAbortController = new AbortController();
 
     try {
       const params = { limit: 30 };
@@ -112,7 +118,7 @@
         params.cursor = timelineCursor;
       }
 
-      const response = await auth.agent.getTimeline(params);
+      const response = await auth.agent.getTimeline(params, { signal: timelineAbortController.signal });
       lastPageSortTime =
         [...response.data.feed]
           .reverse()
@@ -135,6 +141,7 @@
         timelineCursor = null;
       }
     } catch (error) {
+      if (error?.name === 'AbortError' || timelineAbortController?.signal.aborted) return;
       const status = error?.response?.status || error?.status;
       console.error('Failed to fetch timeline:', { error, status, timelineCursor });
       if (status === 401) {

@@ -1,4 +1,6 @@
 <script>
+  import { getAbortSignal } from 'svelte';
+
   import Modal from './Modal.svelte';
 
   // Props
@@ -10,15 +12,16 @@
   let profile = $state(null);
   let isFollowing = $state(false);
 
-  async function loadProfile() {
+  async function loadProfile(signal) {
     if (!open || !handle || !agent) return;
     isLoading = true;
     error = '';
     profile = null;
     try {
-      const response = await agent.getProfile({ actor: handle });
+      const response = await agent.getProfile({ actor: handle }, { signal });
       profile = response.data;
     } catch (e) {
+      if (e?.name === 'AbortError' || signal?.aborted) return;
       console.error('Profile fetch error:', e);
       error = e?.message || 'Failed to load profile.';
     } finally {
@@ -29,7 +32,7 @@
   // Refetch whenever opened or handle changes
   $effect(() => {
     if (open && handle) {
-      loadProfile();
+      loadProfile(getAbortSignal());
     }
   });
 

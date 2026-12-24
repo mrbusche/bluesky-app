@@ -19,14 +19,16 @@
 
   onMount(() => {
     document.body.style.overflow = 'hidden';
+    const abortController = new AbortController();
 
     const loadThread = async () => {
       try {
-        const { data } = await agent.getPostThread({ uri: startPost.post.uri });
+        const { data } = await agent.getPostThread({ uri: startPost.post.uri }, { signal: abortController.signal });
         if (data.thread) {
           threadPosts = flattenThread(data.thread);
         }
       } catch (e) {
+        if (e?.name === 'AbortError' || abortController.signal.aborted) return;
         console.error('Failed to load thread', e);
         error = 'Could not load full thread.';
         threadPosts = [startPost];
@@ -38,6 +40,7 @@
     loadThread();
 
     return () => {
+      abortController.abort();
       document.body.style.overflow = '';
     };
   });
