@@ -348,7 +348,7 @@
       uri: index < 0 ? null : items[index].post.uri,
       targetSortAt: anchors[0]?.sortAt || 0,
       savedAt: Date.now(),
-      atTop: window.scrollY < 50,
+      atTop: index < 0 && window.scrollY < 50,
     };
     localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoint));
     if (index >= 0) {
@@ -373,7 +373,7 @@
         validate: false,
         record: {
           $type: SYNC_COLLECTION,
-          lastViewedUri: checkpoint.atTop ? null : checkpoint.uri,
+          lastViewedUri: checkpoint.uri,
           lastViewedAt: new Date(checkpoint.savedAt).toISOString(),
           postTimestamp: checkpoint.targetSortAt,
           checkpoint,
@@ -433,7 +433,7 @@
   }
 
   async function restoreScrollPosition(checkpoint) {
-    if (checkpoint.atTop) {
+    if (checkpoint.atTop && !checkpoint.anchors?.length && !checkpoint.targetSortAt) {
       window.scrollTo(0, 0);
       return;
     }
