@@ -113,6 +113,51 @@ describe('timeline restoration', () => {
     rect.mockRestore();
   });
 
+  it('restores the post saved at the top after newer posts arrive', async () => {
+    mocks.getTimeline.mockResolvedValueOnce({ data: { feed: [post('saved', '2024-01-02T00:00:00Z')] } });
+    mocks.putRecord.mockResolvedValue({});
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 100 });
+    render(BlueskyApp);
+    await waitFor(() => expect(document.body.textContent).not.toContain('Restoring position...'));
+    await fireEvent.wheel(window);
+    await fireEvent.scroll(window);
+    await waitFor(() => expect(mocks.putRecord).toHaveBeenCalledTimes(1));
+    const saved = JSON.parse(localStorage.getItem('bsky_read_checkpoint'));
+    expect(saved.anchors[0].key).toBe('saved');
+    expect(mocks.putRecord.mock.calls[0][0].record.lastViewedUri).toBe('saved');
+
+    cleanup();
+    mocks.getTimeline
+      .mockResolvedValueOnce({ data: { feed: [post('new', '2024-01-03T00:00:00Z')], cursor: 'next' } })
+      .mockResolvedValueOnce({ data: { feed: [post('saved', '2024-01-02T00:00:00Z')] } });
+    render(BlueskyApp);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.instances[0].dataset.feedKey).toBe('saved');
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('restores anchors in existing checkpoints marked at top', async () => {
+    localStorage.setItem(
+      'bsky_read_checkpoint',
+      JSON.stringify({ anchors: [{ key: 'saved' }], targetSortAt: 1, savedAt: 123, atTop: true }),
+    );
+    mocks.getTimeline.mockResolvedValue({
+      data: { feed: [post('new', '2024-01-03T00:00:00Z'), post('saved', '2024-01-02T00:00:00Z')] },
+    });
+    render(BlueskyApp);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.instances[0].dataset.feedKey).toBe('saved');
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('still restores the top for an anchorless top checkpoint', async () => {
+    localStorage.setItem('bsky_read_checkpoint', JSON.stringify({ anchors: [], targetSortAt: 0, savedAt: 123, atTop: true }));
+    mocks.getTimeline.mockResolvedValue({ data: { feed: [post('new', '2024-01-03T00:00:00Z')] } });
+    render(BlueskyApp);
+    await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 0));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('does not save or jump while startup is pending after user interaction', async () => {
     const checkpoint = { anchors: [{ key: 'old' }], targetSortAt: 123, savedAt: 123 };
     localStorage.setItem('bsky_read_checkpoint', JSON.stringify(checkpoint));
