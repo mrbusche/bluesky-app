@@ -52,6 +52,32 @@ describe('timeline restoration', () => {
     vi.restoreAllMocks();
   });
 
+  it('isolates a broken post and keeps its scroll anchor when retrying', async () => {
+    let broken = true;
+    const badPost = post('bad', '2024-01-03T00:00:00Z');
+    Object.defineProperty(badPost.post.author, 'displayName', {
+      get() {
+        if (broken) throw new Error('broken post');
+        return 'Recovered author';
+      },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getTimeline.mockResolvedValue({
+      data: { feed: [badPost, post('good', '2024-01-02T00:00:00Z')] },
+    });
+
+    const { getByRole, getByText } = render(BlueskyApp);
+    await waitFor(() => expect(getByText('This post could not be displayed.')).toBeTruthy());
+    expect(getByText('good')).toBeTruthy();
+    const article = getByRole('alert').closest('article');
+    expect(article.dataset.feedKey).toBe('bad');
+
+    broken = false;
+    await fireEvent.click(getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(getByText('Recovered author')).toBeTruthy());
+    expect(getByText('Recovered author').closest('article')).toBe(article);
+  });
+
   it('stops at the timestamp floor when all saved anchors are gone', async () => {
     localStorage.setItem(
       CHECKPOINT_KEY,

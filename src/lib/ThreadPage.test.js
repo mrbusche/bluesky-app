@@ -92,6 +92,22 @@ describe('thread loading', () => {
     expect(screen.queryByText('Failed to fetch thread data.')).toBeNull();
   });
 
+  it('keeps other thread posts visible when one post fails to render', async () => {
+    const response = thread('good post');
+    const bad = thread('bad post').data.thread;
+    Object.defineProperty(bad.post.author, 'displayName', {
+      get() {
+        throw new Error('broken post');
+      },
+    });
+    response.data.thread.parent = bad;
+    mocks.getPostThread.mockResolvedValue(response);
+
+    render(ThreadPage);
+    await waitFor(() => expect(screen.getByText('This post could not be displayed.')).toBeTruthy());
+    expect(screen.getByText('good post')).toBeTruthy();
+  });
+
   it('does not refresh the new thread when a like on the old thread fails', async () => {
     let rejectLike;
     mocks.getPostThread.mockResolvedValueOnce(thread('old post')).mockResolvedValueOnce(thread('new post'));

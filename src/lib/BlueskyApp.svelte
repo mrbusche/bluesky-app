@@ -3,9 +3,9 @@
   import { onDestroy, onMount, tick } from 'svelte';
 
   import { auth } from './auth.svelte.js';
-  import FeedPost from './FeedPost.svelte';
   import LoginForm from './LoginForm.svelte';
   import { checkpointKey, LEGACY_SYNC_COLLECTION, SYNC_COLLECTION, SYNC_RKEY } from './oauth.js';
+  import SafeFeedPost from './SafeFeedPost.svelte';
   import UserProfileModal from './UserProfileModal.svelte';
   import {
     findRestoreTarget,
@@ -542,7 +542,7 @@
                   </button>
                 {/if}
 
-                <FeedPost
+                <SafeFeedPost
                   {item}
                   isThreadView={item.isContext}
                   connectUp={index > 0}
@@ -553,7 +553,7 @@
               {/each}
             </div>
           {:else}
-            <FeedPost item={entry.item} onlike={toggleLike} onprofile={(e) => showUserProfile(e.handle)} />
+            <SafeFeedPost item={entry.item} onlike={toggleLike} onprofile={(e) => showUserProfile(e.handle)} />
           {/if}
         {/each}
       </main>

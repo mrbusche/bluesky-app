@@ -4,7 +4,7 @@
   import { getAbortSignal, onMount } from 'svelte';
 
   import { auth } from '#lib/auth.svelte.js';
-  import FeedPost from '#lib/FeedPost.svelte';
+  import SafeFeedPost from '#lib/SafeFeedPost.svelte';
   import UserProfileModal from '#lib/UserProfileModal.svelte';
   import { flattenThread, getFeedItemKey, toggleLike as toggleLikeUtil } from '#lib/utils';
 
@@ -121,7 +121,7 @@
       </div>
     {:else}
       {#each threadPosts as item (getFeedItemKey(item))}
-        <FeedPost {item} isThreadView={true} onlike={toggleLike} onprofile={(e) => handleUserProfile(e.handle)} />
+        <SafeFeedPost {item} isThreadView={true} onlike={toggleLike} onprofile={(e) => handleUserProfile(e.handle)} />
         {#if item !== threadPosts[threadPosts.length - 1]}
           <div class="mx-auto my-0 h-4 w-0.5 bg-gray-700"></div>
         {/if}

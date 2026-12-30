@@ -4,7 +4,7 @@
 
   import { flattenThread, getFeedItemKey } from '#lib/utils';
 
-  import FeedPost from './FeedPost.svelte';
+  import SafeFeedPost from './SafeFeedPost.svelte';
 
   const { startPost, agent, onClose, onLike, onProfile } = $props();
 
@@ -86,7 +86,7 @@
       <div class="p-4 text-center text-red-400">{error}</div>
     {:else}
       {#each threadPosts as item (getFeedItemKey(item))}
-        <FeedPost {item} isThreadView={true} onlike={onLike} onprofile={(e) => onProfile(e.handle)} />
+        <SafeFeedPost {item} isThreadView={true} onlike={onLike} onprofile={(e) => onProfile(e.handle)} />
         {#if item !== threadPosts[threadPosts.length - 1]}
           <div class="mx-auto my-0 h-4 w-0.5 bg-gray-700"></div>
         {/if}
