@@ -178,8 +178,10 @@ export function flattenThread(thread) {
 const getRootUri = (item) => item.post.record?.reply?.root?.uri || item.reply?.root?.uri || item.post.uri;
 const getParentUri = (item) => item.post.record?.reply?.parent?.uri || item.reply?.parent?.uri;
 
+const isPostView = (view) => view?.$type === 'app.bsky.feed.defs#postView';
+
 // Groups an author's posts from the same thread, even when they are not adjacent in the feed.
-// Each group takes the position of its first post in the feed; its items are ordered newest first.
+// Each group takes the position of its first post in the feed; its items are ordered oldest first.
 export function processFeed(posts) {
   const threads = new Map();
   const seen = new Set();
@@ -197,23 +199,37 @@ export function processFeed(posts) {
     threads.get(threadKey).push(item);
   }
 
-  return Array.from(threads, ([threadKey, thread]) => {
-    if (thread.length === 1) return { type: 'post', key: getFeedItemKey(thread[0]), item: thread[0] };
+  return Array.from(threads, ([threadKey, thread]) => toFeedEntry(threadKey, thread));
+}
 
-    thread.sort((a, b) => Date.parse(b.post.record?.createdAt) - Date.parse(a.post.record?.createdAt) || 0);
+// Like bsky.app, a thread shows its root, the newest post's parent and the newest post.
+// Posts that are not feed items themselves come from the reply context and are marked isContext.
+function toFeedEntry(threadKey, thread) {
+  const newest = thread.reduce((a, b) => (Date.parse(b.post.record?.createdAt) > Date.parse(a.post.record?.createdAt) ? b : a));
 
-    const newest = thread[0];
-    const oldest = thread[thread.length - 1];
-    const rootUri = getRootUri(oldest);
-    const hasGapAfterRoot = oldest.post.uri !== rootUri && getParentUri(oldest) !== rootUri;
+  const find = (uri, replyField) => {
+    if (!uri) return null;
+    const feedItem = thread.find((item) => item.post.uri === uri);
+    if (feedItem) return feedItem;
+    const post = thread.map((item) => item.reply?.[replyField]).find((view) => view?.uri === uri && isPostView(view));
+    return post ? { post, isContext: true } : null;
+  };
 
-    return {
-      type: 'threadGroup',
-      key: `thread:${threadKey}`,
-      items: thread,
-      hasHiddenPosts: thread.length > 2 || getParentUri(newest) !== oldest.post.uri || hasGapAfterRoot,
-    };
+  const root = find(getRootUri(newest), 'root');
+  const parent = find(getParentUri(newest), 'parent');
+  const items = [root, parent?.post.uri === root?.post.uri ? null : parent, newest].filter(
+    (item, index) => item && (index === 2 || item.post.uri !== newest.post.uri),
+  );
+
+  if (items.length === 1) return { type: 'post', key: getFeedItemKey(newest), item: newest };
+
+  // Index of the first shown post that has hidden posts above it, or -1
+  const gapIndex = items.findIndex((item, index) => {
+    const parentUri = getParentUri(item);
+    return parentUri && parentUri !== items[index - 1]?.post.uri;
   });
+
+  return { type: 'threadGroup', key: `thread:${threadKey}`, items, gapIndex };
 }
 
 // Share a post using the Web Share API (with fallback to clipboard)

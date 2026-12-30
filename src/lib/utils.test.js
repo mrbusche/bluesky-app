@@ -29,8 +29,8 @@ describe('processFeed threading', () => {
     const entries = processFeed([post('b', 2, 'a'), other, post('root', 0), post('c', 3, 'b'), post('a', 1, 'root')]);
 
     expect(entries.map((entry) => entry.type)).toEqual(['threadGroup', 'post']);
-    expect(uris(entries[0])).toEqual(['c', 'b', 'a', 'root']);
-    expect(entries[0].hasHiddenPosts).toBe(true);
+    expect(uris(entries[0])).toEqual(['root', 'b', 'c']);
+    expect(entries[0].gapIndex).toBe(1);
   });
 
   it('keeps the entry key when more of the thread loads and ignores duplicates', () => {
@@ -38,12 +38,23 @@ describe('processFeed threading', () => {
     const [after] = processFeed([post('b', 2, 'a'), post('a', 1, 'root'), post('a', 1, 'root'), post('root', 0)]);
 
     expect(getFeedEntryKey(after)).toBe(getFeedEntryKey(before));
-    expect(uris(after)).toEqual(['b', 'a', 'root']);
+    expect(uris(after)).toEqual(['root', 'a', 'b']);
   });
 
-  it('only reports hidden posts when there is a gap', () => {
-    expect(processFeed([post('a', 1, 'root'), post('root', 0)])[0].hasHiddenPosts).toBe(false);
-    expect(processFeed([post('b', 2, 'a'), post('root', 0)])[0].hasHiddenPosts).toBe(true);
+  it('fills in the root and parent from reply context when only the last post is in the feed', () => {
+    const view = (item) => ({ ...item.post, $type: 'app.bsky.feed.defs#postView' });
+    const root = post('root', 0);
+    const parent = post('a', 1, 'root');
+    const [entry] = processFeed([{ ...post('b', 2, 'a'), reply: { root: view(root), parent: view(parent) } }]);
+
+    expect(uris(entry)).toEqual(['root', 'a', 'b']);
+    expect(entry.items.map((item) => !!item.isContext)).toEqual([true, true, false]);
+    expect(entry.gapIndex).toBe(-1);
+  });
+
+  it('marks a gap when a post between the root and newest post is unavailable', () => {
+    expect(processFeed([post('a', 1, 'root'), post('root', 0)])[0].gapIndex).toBe(-1);
+    expect(processFeed([post('b', 2, 'a'), post('root', 0)])[0].gapIndex).toBe(1);
   });
 
   it('does not merge reposts into the original thread', () => {
