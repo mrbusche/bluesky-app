@@ -404,7 +404,7 @@
         legacy: true,
       };
     } catch (e) {
-      if (e.status !== 404) {
+      if (e?.status !== 404 && !(e?.status === 400 && e?.error === 'RecordNotFound')) {
         console.warn('Could not fetch remote scroll position:', e);
         remoteSyncAvailable = false;
         syncError = 'Could not load your saved position from other devices. Reload to retry syncing.';

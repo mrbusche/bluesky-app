@@ -203,17 +203,53 @@ describe('timeline restoration', () => {
     expect(scrollIntoView.mock.instances[0].dataset.feedKey).toBe('legacy');
   });
 
-  it('does not overwrite remote checkpoints when one collection cannot be read', async () => {
-    mocks.getRecord.mockImplementation(({ collection }) => Promise.reject({ status: collection === LEGACY_SYNC_COLLECTION ? 503 : 404 }));
+  it.each([SYNC_COLLECTION, LEGACY_SYNC_COLLECTION])('restores and continues syncing when %s has no record', async (missingCollection) => {
+    mocks.getRecord.mockImplementation(({ collection }) =>
+      collection === missingCollection
+        ? Promise.reject({ status: 400, error: 'RecordNotFound' })
+        : Promise.resolve({ data: { value: { checkpoint: { anchors: [{ key: 'saved' }], targetSortAt: 1, savedAt: 123 } } } }),
+    );
     mocks.getTimeline.mockResolvedValue({ data: { feed: [post('saved', '2024-01-02T00:00:00Z')] } });
+    mocks.putRecord.mockResolvedValue({});
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 100 });
     render(BlueskyApp);
     await waitFor(() => expect(document.body.textContent).not.toContain('Restoring position...'));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain('Reload to retry syncing');
     await fireEvent.wheel(window);
     await fireEvent.scroll(window);
-    await fireEvent(window, new Event('pagehide'));
-    expect(mocks.putRecord).not.toHaveBeenCalled();
-    expect(localStorage.getItem(CHECKPOINT_KEY)).not.toBeNull();
-    expect(document.body.textContent).toContain('Reload to retry syncing');
+    await waitFor(() => expect(mocks.putRecord).toHaveBeenCalledTimes(1));
   });
+
+  it('allows syncing when neither remote checkpoint exists', async () => {
+    mocks.getRecord.mockRejectedValue({ status: 400, error: 'RecordNotFound' });
+    mocks.getTimeline.mockResolvedValue({ data: { feed: [post('saved', '2024-01-02T00:00:00Z')] } });
+    mocks.putRecord.mockResolvedValue({});
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 100 });
+    render(BlueskyApp);
+    await waitFor(() => expect(document.body.textContent).not.toContain('Restoring position...'));
+    expect(document.body.textContent).not.toContain('Reload to retry syncing');
+    await fireEvent.wheel(window);
+    await fireEvent.scroll(window);
+    await waitFor(() => expect(mocks.putRecord).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([{ status: 503 }, { status: 400, error: 'InvalidRequest' }])(
+    'does not overwrite remote checkpoints when a collection fails: %o',
+    async (error) => {
+      mocks.getRecord.mockImplementation(({ collection }) =>
+        Promise.reject(collection === LEGACY_SYNC_COLLECTION ? error : { status: 404 }),
+      );
+      mocks.getTimeline.mockResolvedValue({ data: { feed: [post('saved', '2024-01-02T00:00:00Z')] } });
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 100 });
+      render(BlueskyApp);
+      await waitFor(() => expect(document.body.textContent).not.toContain('Restoring position...'));
+      await fireEvent.wheel(window);
+      await fireEvent.scroll(window);
+      await fireEvent(window, new Event('pagehide'));
+      expect(mocks.putRecord).not.toHaveBeenCalled();
+      expect(localStorage.getItem(CHECKPOINT_KEY)).not.toBeNull();
+      expect(document.body.textContent).toContain('Reload to retry syncing');
+    },
+  );
 });
