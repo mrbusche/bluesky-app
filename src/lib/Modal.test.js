@@ -24,23 +24,22 @@ describe('Modal Component', () => {
     render(Modal, { props: { open: true, close: closeMock } });
     const dialog = screen.getByRole('dialog');
     expect(dialog).toBeTruthy();
+    expect(dialog.tagName).toBe('DIALOG');
   });
 
   it('should call close when overlay is clicked and closeOnOverlay is true', async () => {
-    const { container } = render(Modal, {
+    render(Modal, {
       props: { open: true, close: closeMock, closeOnOverlay: true },
     });
-    const overlay = container.querySelector('.fixed');
-    await fireEvent.click(overlay);
+    await fireEvent.click(screen.getByRole('dialog'));
     expect(closeMock).toHaveBeenCalledTimes(1);
   });
 
   it('should not call close when overlay is clicked and closeOnOverlay is false', async () => {
-    const { container } = render(Modal, {
+    render(Modal, {
       props: { open: true, close: closeMock, closeOnOverlay: false },
     });
-    const overlay = container.querySelector('.fixed');
-    await fireEvent.click(overlay);
+    await fireEvent.click(screen.getByRole('dialog'));
     expect(closeMock).not.toHaveBeenCalled();
   });
 
@@ -48,7 +47,7 @@ describe('Modal Component', () => {
     render(Modal, {
       props: { open: true, close: closeMock, closeOnEsc: true },
     });
-    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(closeMock).toHaveBeenCalledTimes(1);
   });
 
@@ -56,7 +55,7 @@ describe('Modal Component', () => {
     render(Modal, {
       props: { open: true, close: closeMock, closeOnEsc: false },
     });
-    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(closeMock).not.toHaveBeenCalled();
   });
 
@@ -78,7 +77,7 @@ describe('Modal Component', () => {
       props: { open: true, close: closeMock },
     });
     const dialog = screen.getByRole('dialog');
-    expect(dialog.getAttribute('class')).toBe('bg-gray-800 rounded-lg shadow-xl max-w-md w-full p-6');
+    expect(dialog.firstElementChild.getAttribute('class')).toBe('bg-gray-800 rounded-lg shadow-xl max-w-md w-full p-6');
   });
 
   it('should have correct aria-label attribute', () => {

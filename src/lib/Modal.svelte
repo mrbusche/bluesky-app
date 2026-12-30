@@ -1,6 +1,6 @@
 <script>
-  import { browser } from '$app/env';
-  import { onDestroy, onMount } from 'svelte';
+  import { browser } from '$app/environment';
+  import { onDestroy } from 'svelte';
 
   const {
     open = $bindable(false),
@@ -12,70 +12,61 @@
     children,
   } = $props();
 
+  let dialog = $state();
+
   function handleClose() {
     close?.();
   }
 
-  function handleKeydown(e) {
-    if (closeOnEsc && e.key === 'Escape') {
-      e.preventDefault();
-      handleClose();
-    }
+  function handleCancel(event) {
+    event.preventDefault();
+    if (closeOnEsc) handleClose();
   }
 
-  function handleOverlayKeydown(e) {
-    if (!closeOnOverlay) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handleClose();
-    }
+  function handleBackdropClick(event) {
+    if (closeOnOverlay && event.target === event.currentTarget) handleClose();
   }
 
-  // Add/remove keydown listener on mount/unmount (browser only)
-  onMount(() => {
-    if (browser) {
-      window.addEventListener('keydown', handleKeydown);
-    }
-  });
-
-  // Keep body scroll locked in sync with `open` (browser only)
   $effect(() => {
-    if (browser) {
-      document.body.classList.toggle('modal-open', !!open);
+    if (!browser || !dialog) return;
+
+    document.body.classList.toggle('modal-open', !!open);
+    if (open && !dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+    if (!open && dialog.open) {
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
     }
   });
 
-  // Ensure cleanup on destroy in case component unmounts while open
   onDestroy(() => {
-    if (browser) {
-      window.removeEventListener('keydown', handleKeydown);
-      document.body.classList.remove('modal-open');
-    }
+    if (browser) document.body.classList.remove('modal-open');
   });
 </script>
 
 {#if open}
-  <div
-    class="bg-opacity-75 fixed inset-0 z-30 flex items-center justify-center bg-black p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget && closeOnOverlay) {
-        handleClose();
-      }
-    }}
-    role="button"
-    tabindex="0"
+  <dialog
+    bind:this={dialog}
     aria-label={ariaLabel}
-    onkeydown={handleOverlayKeydown}
+    aria-modal="true"
+    class="m-auto max-h-[calc(100vh-2rem)] overflow-visible border-0 bg-transparent p-4"
+    oncancel={handleCancel}
+    onclick={handleBackdropClick}
   >
-    <div role="dialog" aria-modal="true" aria-label={ariaLabel} class={containerClass}>
+    <div class={containerClass}>
       {@render children?.()}
     </div>
-  </div>
+  </dialog>
 {/if}
 
 <style>
-  /* Tailwind classes are used; no additional scoped styles. */
   :global(body.modal-open) {
     overflow: hidden;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 75%);
   }
 </style>
