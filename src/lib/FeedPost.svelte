@@ -1,14 +1,10 @@
 <script>
   import EmbedRenderer from './EmbedRenderer.svelte';
-  import FeedPost from './FeedPost.svelte';
   import { formatPostDate, getFeedItemKey, renderTextWithLinks, sharePost } from './utils.js';
 
   const { item, isThreadView = false, connectUp = false, connectDown = false, onlike, onprofile } = $props();
 
   const isSelfThread = $derived(!isThreadView && item.post.record.reply && item.reply?.parent?.author?.did === item.post.author.did);
-  const rootPost = $derived(item.reply?.root);
-  const showRoot = $derived(isSelfThread && rootPost?.$type === 'app.bsky.feed.defs#postView' && !connectUp);
-  const effectiveConnectUp = $derived(connectUp || showRoot);
   let shareStatus = $state('');
 
   function handleLike() {
@@ -42,17 +38,13 @@
   }
 </script>
 
-{#if showRoot}
-  <FeedPost item={{ post: rootPost }} isThreadView={true} connectDown={true} {onlike} {onprofile} />
-{/if}
-
 <article
   class="flex space-x-4 border-b border-gray-700 p-4 {isThreadView ? 'bg-gray-900' : ''} relative"
   id={item.post.uri}
   data-feed-key={isThreadView ? undefined : getFeedItemKey(item)}
 >
   <div class="relative flex flex-shrink-0 flex-col items-center self-stretch" style="width: 48px;">
-    {#if effectiveConnectUp}
+    {#if connectUp}
       <div class="absolute top-[-16px] left-1/2 h-[16px] w-0.5 -translate-x-1/2 bg-gray-600"></div>
     {/if}
 
@@ -86,7 +78,7 @@
       </div>
     {/if}
 
-    {#if isSelfThread && !showRoot}
+    {#if isSelfThread && !connectUp}
       <div class="mb-2 flex items-center space-x-2 text-sm text-gray-400">
         <span>🧵</span>
         <span>Thread</span>

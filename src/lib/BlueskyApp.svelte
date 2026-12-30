@@ -325,9 +325,7 @@
   }
 
   function getRenderedItems() {
-    return displayItems.flatMap((entry) =>
-      entry.type === 'threadGroup' ? [entry.items[entry.items.length - 1], entry.items[0]] : [entry.item],
-    );
+    return displayItems.flatMap((entry) => (entry.type === 'threadGroup' ? entry.items.filter((item) => !item.isContext) : [entry.item]));
   }
 
   function saveLocalScrollPosition() {
@@ -485,9 +483,10 @@
 
     try {
       await toggleLikeUtil(auth.agent, post, (uri, changes) => {
-        const targetPost = rawPosts.find((entry) => entry.post.uri === uri);
-        if (targetPost) {
-          Object.assign(targetPost.post, changes);
+        for (const entry of rawPosts) {
+          for (const target of [entry.post, entry.reply?.root, entry.reply?.parent]) {
+            if (target?.uri === uri) Object.assign(target, changes);
+          }
         }
       });
     } catch {
@@ -545,25 +544,27 @@
         {#each displayItems as entry (getFeedEntryKey(entry))}
           {#if entry.type === 'threadGroup'}
             <div class="border-b border-gray-700 bg-gray-800/30">
-              <FeedPost
-                item={entry.items[entry.items.length - 1]}
-                connectDown={true}
-                onlike={toggleLike}
-                onprofile={(e) => showUserProfile(e.handle)}
-              />
+              {#each entry.items as item, index (item.post.uri)}
+                {#if index === entry.gapIndex}
+                  <button
+                    onclick={() => openThread(entry.items[entry.items.length - 1])}
+                    type="button"
+                    class="relative block flex w-full cursor-pointer items-center py-2 pl-16 text-left text-sm font-semibold text-blue-400 transition-colors hover:bg-gray-800"
+                  >
+                    <div class="absolute top-0 bottom-0 left-[39px] h-full w-0.5 bg-gray-600"></div>
+                    <span class="ml-2">Show full thread</span>
+                  </button>
+                {/if}
 
-              {#if entry.items.length > 1}
-                <button
-                  onclick={() => openThread(entry.items[0])}
-                  type="button"
-                  class="relative block flex w-full cursor-pointer items-center py-2 pl-16 text-left text-sm font-semibold text-blue-400 transition-colors hover:bg-gray-800"
-                >
-                  <div class="absolute top-0 bottom-0 left-[39px] h-full w-0.5 bg-gray-600"></div>
-                  <span class="ml-2">Show full thread ({entry.items.length + 1} posts)</span>
-                </button>
-              {/if}
-
-              <FeedPost item={entry.items[0]} connectUp={true} onlike={toggleLike} onprofile={(e) => showUserProfile(e.handle)} />
+                <FeedPost
+                  {item}
+                  isThreadView={item.isContext}
+                  connectUp={index > 0}
+                  connectDown={index < entry.items.length - 1}
+                  onlike={toggleLike}
+                  onprofile={(e) => showUserProfile(e.handle)}
+                />
+              {/each}
             </div>
           {:else}
             <FeedPost item={entry.item} onlike={toggleLike} onprofile={(e) => showUserProfile(e.handle)} />

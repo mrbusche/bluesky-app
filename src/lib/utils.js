@@ -175,44 +175,61 @@ export function flattenThread(thread) {
   return posts;
 }
 
+const getRootUri = (item) => item.post.record?.reply?.root?.uri || item.reply?.root?.uri || item.post.uri;
+const getParentUri = (item) => item.post.record?.reply?.parent?.uri || item.reply?.parent?.uri;
+
+const isPostView = (view) => view?.$type === 'app.bsky.feed.defs#postView';
+
+// Groups an author's posts from the same thread, even when they are not adjacent in the feed.
+// Each group takes the position of its first post in the feed; its items are ordered oldest first.
 export function processFeed(posts) {
-  const items = [];
-  let i = 0;
+  const threads = new Map();
+  const seen = new Set();
 
-  while (i < posts.length) {
-    const current = posts[i];
-    const thread = [current];
-    let j = i + 1;
+  for (const item of posts) {
+    const itemKey = getFeedItemKey(item);
+    if (seen.has(itemKey)) continue;
+    seen.add(itemKey);
 
-    while (j < posts.length) {
-      const next = posts[j];
-      const prevInGroup = thread[thread.length - 1];
+    // Reposts are separate timeline events, so they are only grouped with the same reposter's reposts
+    const reposter = item.reason?.$type === 'app.bsky.feed.defs#reasonRepost' ? item.reason.by?.did : '';
+    const threadKey = `${reposter}|${item.post.author.did}|${getRootUri(item)}`;
 
-      const sameAuthor = prevInGroup.post.author.did === next.post.author.did;
-      const isReplyToNext = prevInGroup.reply?.parent?.uri === next.post.uri;
-
-      if (sameAuthor && isReplyToNext) {
-        thread.push(next);
-        j++;
-      } else {
-        break;
-      }
-    }
-
-    if (thread.length > 1) {
-      const itemKeys = thread.map(getFeedItemKey).filter(Boolean);
-      items.push({
-        type: 'threadGroup',
-        key: itemKeys.length ? `thread:${itemKeys.join('|')}` : `thread:${i}:${j}`,
-        items: thread,
-      });
-      i = j;
-    } else {
-      items.push({ type: 'post', key: getFeedItemKey(current) || `post:${i}`, item: current });
-      i++;
-    }
+    if (!threads.has(threadKey)) threads.set(threadKey, []);
+    threads.get(threadKey).push(item);
   }
-  return items;
+
+  return Array.from(threads, ([threadKey, thread]) => toFeedEntry(threadKey, thread));
+}
+
+// Like bsky.app, a thread shows its root, the newest post's parent and the newest post.
+// Posts that are not feed items themselves come from the reply context and are marked isContext.
+function toFeedEntry(threadKey, thread) {
+  const newest = thread.reduce((a, b) => (Date.parse(b.post.record?.createdAt) > Date.parse(a.post.record?.createdAt) ? b : a));
+
+  const find = (uri, replyField) => {
+    if (!uri) return null;
+    const feedItem = thread.find((item) => item.post.uri === uri);
+    if (feedItem) return feedItem;
+    const post = thread.map((item) => item.reply?.[replyField]).find((view) => view?.uri === uri && isPostView(view));
+    return post ? { post, isContext: true } : null;
+  };
+
+  const root = find(getRootUri(newest), 'root');
+  const parent = find(getParentUri(newest), 'parent');
+  const items = [root, parent?.post.uri === root?.post.uri ? null : parent, newest].filter(
+    (item, index) => item && (index === 2 || item.post.uri !== newest.post.uri),
+  );
+
+  if (items.length === 1) return { type: 'post', key: getFeedItemKey(newest), item: newest };
+
+  // Index of the first shown post that has hidden posts above it, or -1
+  const gapIndex = items.findIndex((item, index) => {
+    const parentUri = getParentUri(item);
+    return parentUri && parentUri !== items[index - 1]?.post.uri;
+  });
+
+  return { type: 'threadGroup', key: `thread:${threadKey}`, items, gapIndex };
 }
 
 // Share a post using the Web Share API (with fallback to clipboard)
@@ -289,12 +306,7 @@ export function getFeedItemKey(item) {
 
 export function getFeedEntryKey(entry) {
   if (!entry) return null;
-  if (entry.key) return entry.key;
-  if (entry.type === 'threadGroup') {
-    const itemKeys = entry.items?.map(getFeedItemKey).filter(Boolean) ?? [];
-    return itemKeys.length ? `thread:${itemKeys.join('|')}` : null;
-  }
-  return getFeedItemKey(entry.item);
+  return entry.key || getFeedItemKey(entry.item);
 }
 
 export function getFeedItemSortTime(item) {
