@@ -10,7 +10,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "test": "vp test run",
+    "test": "vp test run --since-last-run",
     "test:watch": "vp test",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
