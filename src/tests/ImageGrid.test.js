@@ -1,7 +1,7 @@
 import { render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vite-plus/test';
 
-import ImageGrid from './ImageGrid.svelte';
+import ImageGrid from '../lib/ImageGrid.svelte';
 
 describe('ImageGrid Component', () => {
   it('should render nothing when images array is empty', () => {

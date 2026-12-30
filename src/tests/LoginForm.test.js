@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const login = vi.hoisted(() => vi.fn());
-vi.mock('./auth.svelte.js', () => ({ auth: { login, error: null } }));
+vi.mock('../lib/auth.svelte.js', () => ({ auth: { login, error: null } }));
 
-import LoginForm from './LoginForm.svelte';
+import LoginForm from '../lib/LoginForm.svelte';
 
 describe('LoginForm', () => {
   beforeEach(() => {
