@@ -130,6 +130,49 @@ describe('UserProfileModal Component', () => {
     expect(screen.getByText('New User')).toBeTruthy();
   });
 
+  it('shows loading again when switching from a loaded profile', async () => {
+    let resolveNew;
+    mockAgent.getProfile
+      .mockResolvedValueOnce({ data: { handle: 'old.test', displayName: 'Old User' } })
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveNew = resolve)));
+
+    const { rerender } = render(UserProfileModal, { props: { open: true, handle: 'old.test', agent: mockAgent } });
+    await waitFor(() => expect(screen.getByText('Old User')).toBeTruthy());
+    await rerender({ handle: 'new.test' });
+    expect(screen.queryByText('Old User')).toBeNull();
+    expect(document.querySelector('.animate-spin')).toBeTruthy();
+    resolveNew({ data: { handle: 'new.test', displayName: 'New User' } });
+    await waitFor(() => expect(screen.getByText('New User')).toBeTruthy());
+  });
+
+  it('aborts a profile request when the dialog closes and refetches on reopening', async () => {
+    mockAgent.getProfile
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce({ data: { handle: 'test.bsky.social', displayName: 'Test User' } });
+
+    const { rerender } = render(UserProfileModal, { props: { open: true, handle: 'test.bsky.social', agent: mockAgent } });
+    const signal = mockAgent.getProfile.mock.calls[0][1].signal;
+    await rerender({ open: false });
+    expect(signal.aborted).toBe(true);
+    await rerender({ open: true });
+    await waitFor(() => expect(screen.getByText('Test User')).toBeTruthy());
+  });
+
+  it('updates the follow control after following and unfollowing', async () => {
+    mockAgent.getProfile.mockResolvedValue({ data: { did: 'did:plc:other', handle: 'test.bsky.social' } });
+    mockAgent.follow.mockResolvedValue({ uri: 'at://follow/1' });
+    mockAgent.deleteFollow.mockResolvedValue({});
+
+    render(UserProfileModal, { props: { open: true, handle: 'test.bsky.social', agent: mockAgent, session: mockSession } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Follow' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Following' })).toBeTruthy());
+    expect(mockAgent.follow).toHaveBeenCalledWith('did:plc:other');
+    await fireEvent.click(screen.getByRole('button', { name: 'Following' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Follow' })).toBeTruthy());
+    expect(mockAgent.deleteFollow).toHaveBeenCalledWith('at://follow/1');
+    expect(mockAgent.getProfile).toHaveBeenCalledTimes(1);
+  });
+
   it('should display follow button when user is not following', async () => {
     const mockProfile = {
       handle: 'test.bsky.social',

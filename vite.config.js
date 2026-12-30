@@ -34,6 +34,9 @@ export default defineConfig({
   plugins: lazyPlugins(() => [
     sveltekit({
       adapter: adapter(),
+      compilerOptions: {
+        experimental: { async: true },
+      },
       preprocess: vitePreprocess(),
     }),
     tailwindcss(),
