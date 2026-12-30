@@ -1,12 +1,6 @@
 <script>
   import { auth } from './auth.svelte.js';
-  import Link from './Link.svelte';
-
-  let { onLoginSuccess } = $props();
-
-  // Form input bindings
   let handle = $state('');
-  let password = $state('');
 
   // UI State
   let isLoading = $state(false);
@@ -17,13 +11,8 @@
     isLoading = true;
     loginError = '';
 
-    const result = await auth.login(handle.trim(), password.trim());
-
-    if (result.success) {
-      onLoginSuccess?.();
-    } else {
-      loginError = result.error;
-    }
+    const result = await auth.login(handle.trim());
+    if (result && !result.success) loginError = result.error;
     isLoading = false;
   }
 </script>
@@ -49,21 +38,7 @@
           required
         />
       </div>
-      <div class="mb-6">
-        <label for="password" class="mb-2 block text-sm font-bold text-gray-300">App Password</label>
-        <input
-          type="password"
-          id="password"
-          bind:value={password}
-          class="w-full rounded-md border border-gray-600 bg-gray-700 px-3 py-2 leading-tight text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-          placeholder="xxxx-xxxx-xxxx-xxxx"
-          required
-        />
-        <p class="mt-2 text-xs text-gray-500">
-          Use an <Link href="https://bsky.app/settings/app-passwords" class="text-blue-400 hover:underline">App Password</Link> for
-          security.
-        </p>
-      </div>
+      <p class="mb-6 text-sm text-gray-400">You will be redirected to your account provider to authorize this app.</p>
       <button
         type="submit"
         disabled={isLoading}
@@ -75,8 +50,8 @@
           Login
         {/if}
       </button>
-      {#if loginError}
-        <p class="mt-4 text-center text-sm text-red-400">{loginError}</p>
+      {#if loginError || auth.error}
+        <p class="mt-4 text-center text-sm text-red-400">{loginError || auth.error}</p>
       {/if}
     </form>
   </div>
