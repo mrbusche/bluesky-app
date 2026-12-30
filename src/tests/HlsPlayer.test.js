@@ -1,8 +1,8 @@
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import GifPlayer from './GifPlayer.svelte';
-import VideoPlayer from './VideoPlayer.svelte';
+import GifPlayer from '../lib/GifPlayer.svelte';
+import VideoPlayer from '../lib/VideoPlayer.svelte';
 
 const hlsMock = vi.hoisted(() => ({
   isSupported: vi.fn(),

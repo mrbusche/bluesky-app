@@ -1,7 +1,7 @@
 import { render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vite-plus/test';
 
-import GifPlayer from './GifPlayer.svelte';
+import GifPlayer from '../lib/GifPlayer.svelte';
 
 describe('GifPlayer Component', () => {
   it('should render video element with correct attributes for GIF playback', () => {

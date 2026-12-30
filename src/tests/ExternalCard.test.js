@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vite-plus/test';
 
-import ExternalCard from './ExternalCard.svelte';
+import ExternalCard from '../lib/ExternalCard.svelte';
 
 describe('ExternalCard Component', () => {
   it('should render card with title and uri', () => {

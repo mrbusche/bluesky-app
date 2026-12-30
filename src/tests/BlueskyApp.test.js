@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('./auth.svelte.js', () => ({
+vi.mock('../lib/auth.svelte.js', () => ({
   auth: {
     session: { did: 'did:example:me', handle: 'me.test' },
     isLoading: false,
@@ -20,8 +20,8 @@ vi.mock('./auth.svelte.js', () => ({
   },
 }));
 
-import BlueskyApp from './BlueskyApp.svelte';
-import { checkpointKey, LEGACY_SYNC_COLLECTION, SYNC_COLLECTION } from './oauth.js';
+import BlueskyApp from '../lib/BlueskyApp.svelte';
+import { checkpointKey, LEGACY_SYNC_COLLECTION, SYNC_COLLECTION } from '../lib/oauth.js';
 
 const CHECKPOINT_KEY = checkpointKey('did:example:me');
 

@@ -1,7 +1,7 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import Image from './Image.svelte';
+import Image from '../lib/Image.svelte';
 
 describe('Image', () => {
   it('applies loading defaults and forwards image attributes', async () => {

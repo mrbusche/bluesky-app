@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import FeedPost from './FeedPost.svelte';
-import QuotedPost from './QuotedPost.svelte';
+import FeedPost from '../lib/FeedPost.svelte';
+import QuotedPost from '../lib/QuotedPost.svelte';
 
 afterEach(cleanup);
 

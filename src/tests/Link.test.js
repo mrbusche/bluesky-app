@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vite-plus/test';
 
-import Link from './Link.svelte';
+import Link from '../lib/Link.svelte';
 
 describe('Link Component', () => {
   it('should render with default props', () => {

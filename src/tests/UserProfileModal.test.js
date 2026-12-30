@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import UserProfileModal from './UserProfileModal.svelte';
+import UserProfileModal from '../lib/UserProfileModal.svelte';
 
 describe('UserProfileModal Component', () => {
   let mockAgent;

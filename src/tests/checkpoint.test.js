@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { findRestoreTarget, getFeedItemKey, getFeedItemSortTime } from './utils.js';
+import { findRestoreTarget, getFeedItemKey, getFeedItemSortTime } from '../lib/utils.js';
 
 const item = (uri, indexedAt, reason) => ({
   post: { uri, indexedAt, record: { createdAt: '2020-01-01T00:00:00Z' } },

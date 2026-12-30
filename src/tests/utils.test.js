@@ -9,7 +9,7 @@ import {
   richTextSegments,
   sharePost,
   toggleLike,
-} from './utils.js';
+} from '../lib/utils.js';
 
 describe('processFeed threading', () => {
   const post = (uri, second, parentUri, did = 'did:example:author') => ({

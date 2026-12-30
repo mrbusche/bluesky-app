@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import SafeFeedPost from './SafeFeedPost.svelte';
+import SafeFeedPost from '../lib/SafeFeedPost.svelte';
 
 afterEach(() => {
   cleanup();

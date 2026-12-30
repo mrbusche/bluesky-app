@@ -1,6 +1,6 @@
 # Integration Tests
 
-This directory contains Playwright integration tests for the Bluesky PWA app.
+This directory contains unit and Playwright integration tests for the Bluesky PWA app.
 
 ## Running Tests Locally
 
