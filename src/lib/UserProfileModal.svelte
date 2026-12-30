@@ -12,27 +12,27 @@
   let profile = $state(null);
   let isFollowing = $state(false);
 
-  async function loadProfile(signal) {
-    if (!open || !handle || !agent) return;
+  async function loadProfile(actor, currentAgent, signal) {
     isLoading = true;
     error = '';
     profile = null;
+    const isCurrent = () => !signal.aborted && open && handle === actor && agent === currentAgent;
     try {
-      const response = await agent.getProfile({ actor: handle }, { signal });
-      profile = response.data;
+      const response = await currentAgent.getProfile({ actor }, { signal });
+      if (isCurrent()) profile = response.data;
     } catch (e) {
-      if (e?.name === 'AbortError' || signal?.aborted) return;
+      if (e?.name === 'AbortError' || !isCurrent()) return;
       console.error('Profile fetch error:', e);
       error = e?.message || 'Failed to load profile.';
     } finally {
-      isLoading = false;
+      if (isCurrent()) isLoading = false;
     }
   }
 
   // Refetch whenever opened or handle changes
   $effect(() => {
-    if (open && handle) {
-      loadProfile(getAbortSignal());
+    if (open && handle && agent) {
+      loadProfile(handle, agent, getAbortSignal());
     }
   });
 

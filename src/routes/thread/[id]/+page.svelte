@@ -1,11 +1,10 @@
 <script>
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { onMount } from 'svelte';
-  import { getAbortSignal } from 'svelte';
+  import { getAbortSignal, onMount } from 'svelte';
 
   import { auth } from '#lib/auth.svelte.js';
-  import FeedPost from '#lib/FeedPost.svelte';
+  import SafeFeedPost from '#lib/SafeFeedPost.svelte';
   import UserProfileModal from '#lib/UserProfileModal.svelte';
   import { flattenThread, getFeedItemKey, toggleLike as toggleLikeUtil } from '#lib/utils';
 
@@ -14,6 +13,8 @@
   let threadPosts = $state([]);
   let loading = $state(true);
   let error = $state('');
+  let activeThreadSignal;
+  let threadRequest = 0;
 
   let showProfile = $state(false);
   let profileHandle = $state('');
@@ -22,7 +23,10 @@
 
   $effect(() => {
     if (auth.agent && uri) {
-      fetchThread(getAbortSignal());
+      activeThreadSignal = getAbortSignal();
+      fetchThread(activeThreadSignal);
+    } else {
+      activeThreadSignal = undefined;
     }
   });
 
@@ -34,19 +38,25 @@
     }
   });
 
-  async function fetchThread(signal) {
+  async function fetchThread(signal = activeThreadSignal) {
+    if (!signal || signal.aborted || !auth.agent) return;
+    const request = ++threadRequest;
+    const currentUri = uri;
+    const currentAgent = auth.agent;
+    const isCurrent = () => request === threadRequest && !signal.aborted && uri === currentUri && auth.agent === currentAgent;
     loading = true;
+    error = '';
     try {
-      const { data } = await auth.agent.getPostThread({ uri: uri }, { signal });
-      if (data.thread) {
+      const { data } = await currentAgent.getPostThread({ uri: currentUri }, { signal });
+      if (isCurrent() && data.thread) {
         threadPosts = flattenThread(data.thread);
       }
     } catch (e) {
-      if (e?.name === 'AbortError' || signal?.aborted) return;
+      if (e?.name === 'AbortError' || !isCurrent()) return;
       console.error('Fetch thread error:', e);
       error = 'Failed to fetch thread data.';
     } finally {
-      loading = false;
+      if (isCurrent()) loading = false;
     }
   }
 
@@ -54,6 +64,8 @@
   async function toggleLike({ item }) {
     if (!auth.session || !auth.agent) return;
     const post = item.post;
+    const signal = activeThreadSignal;
+    const currentUri = uri;
 
     try {
       await toggleLikeUtil(auth.agent, post, (uri, changes) => {
@@ -71,7 +83,7 @@
         });
       });
     } catch (error) {
-      fetchThread();
+      if (signal && !signal.aborted && uri === currentUri) fetchThread(signal);
     }
   }
 
@@ -109,7 +121,7 @@
       </div>
     {:else}
       {#each threadPosts as item (getFeedItemKey(item))}
-        <FeedPost {item} isThreadView={true} onlike={toggleLike} onprofile={(e) => handleUserProfile(e.handle)} />
+        <SafeFeedPost {item} isThreadView={true} onlike={toggleLike} onprofile={(e) => handleUserProfile(e.handle)} />
         {#if item !== threadPosts[threadPosts.length - 1]}
           <div class="mx-auto my-0 h-4 w-0.5 bg-gray-700"></div>
         {/if}

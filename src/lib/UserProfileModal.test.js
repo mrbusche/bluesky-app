@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import UserProfileModal from './UserProfileModal.svelte';
@@ -90,6 +91,43 @@ describe('UserProfileModal Component', () => {
     await waitFor(() => {
       expect(screen.getByText(/Failed to fetch/i)).toBeTruthy();
     });
+  });
+
+  it('keeps the newer profile loading when an aborted request rejects', async () => {
+    let rejectOld;
+    let resolveNew;
+    mockAgent.getProfile
+      .mockImplementationOnce(() => new Promise((_, reject) => (rejectOld = reject)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveNew = resolve)));
+
+    const { rerender } = render(UserProfileModal, { props: { open: true, handle: 'old.test', agent: mockAgent } });
+    const oldSignal = mockAgent.getProfile.mock.calls[0][1].signal;
+    await rerender({ handle: 'new.test' });
+    expect(oldSignal.aborted).toBe(true);
+
+    rejectOld(new Error('old request failed'));
+    await Promise.resolve();
+    await tick();
+    expect(document.querySelector('.animate-spin')).toBeTruthy();
+    expect(screen.queryByText('old request failed')).toBeNull();
+    resolveNew({ data: { handle: 'new.test', displayName: 'New User' } });
+    await waitFor(() => expect(screen.getByText('New User')).toBeTruthy());
+  });
+
+  it('ignores a stale profile response even if the request does not honor cancellation', async () => {
+    let resolveOld;
+    mockAgent.getProfile
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveOld = resolve)))
+      .mockResolvedValueOnce({ data: { handle: 'new.test', displayName: 'New User' } });
+
+    const { rerender } = render(UserProfileModal, { props: { open: true, handle: 'old.test', agent: mockAgent } });
+    await rerender({ handle: 'new.test' });
+    await waitFor(() => expect(screen.getByText('New User')).toBeTruthy());
+    resolveOld({ data: { handle: 'old.test', displayName: 'Old User' } });
+    await Promise.resolve();
+    await tick();
+    expect(screen.queryByText('Old User')).toBeNull();
+    expect(screen.getByText('New User')).toBeTruthy();
   });
 
   it('should display follow button when user is not following', async () => {
