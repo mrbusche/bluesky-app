@@ -2,6 +2,7 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
   let generation = 0;
   let destroyed = false;
   let initialized = false;
+  let started = false;
   let visible = !('IntersectionObserver' in window);
   let hls;
   let native = false;
@@ -39,8 +40,8 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
     }
 
     if (native && !video.hasAttribute('src')) {
-      video.src = playlist;
-    } else if (hls) {
+      if (visible) video.src = playlist;
+    } else if (hls && (started || autoplay)) {
       if (pendingRecovery === 'manifest') {
         pendingRecovery = undefined;
         hls.loadSource(playlist);
@@ -113,6 +114,25 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
     if (native && video.hasAttribute('src')) fail();
   }
 
+  function start() {
+    if (destroyed || failed) return;
+    started = true;
+    initialize();
+    updatePlayback();
+  }
+
+  function onPlay() {
+    start();
+  }
+
+  function onPause() {
+    if (failed || destroyed) return;
+    if (hls && loading) {
+      hls.stopLoad();
+      loading = false;
+    }
+  }
+
   function restoreTime() {
     if (native && resumeTime > 0) {
       video.currentTime = resumeTime;
@@ -122,6 +142,8 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
 
   video.addEventListener('error', onNativeError);
   video.addEventListener('loadedmetadata', restoreTime);
+  video.addEventListener('play', onPlay);
+  video.addEventListener('pause', onPause);
 
   if ('IntersectionObserver' in window) {
     observers.push(
@@ -131,6 +153,8 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
         },
         { rootMargin: '300px' },
       ),
+    );
+    observers.push(
       new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
@@ -144,10 +168,12 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
     );
     observers.forEach((observer) => observer.observe(video));
   } else {
+    visible = true;
     initialize();
   }
 
   return {
+    start,
     retry,
     destroy() {
       destroyed = true;
@@ -155,6 +181,8 @@ export function createVideoPlayback(video, { playlist, autoplay, onError }) {
       observers.forEach((observer) => observer.disconnect());
       video.removeEventListener('error', onNativeError);
       video.removeEventListener('loadedmetadata', restoreTime);
+      video.removeEventListener('play', onPlay);
+      video.removeEventListener('pause', onPause);
       hls?.destroy();
     },
   };

@@ -21,11 +21,12 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "@atproto/api": "0.34.3",
+    "@atproto/api": "0.35.0",
     "@atproto/oauth-client-browser": "0.6.2",
     "hls.js": "1.7.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.66.1",
     "@sveltejs/adapter-netlify": "7.1.2",
     "@sveltejs/kit": "3.7.0",
@@ -35,7 +36,7 @@
     "@testing-library/svelte": "5.4.2",
     "happy-dom": "21.0.4",
     "jsdom": "31.3.0",
-    "svelte": "5.63.0",
+    "svelte": "5.64.0",
     "svelte-check": "4.8.2",
     "tailwindcss": "4.3.5",
     "tslib": "2.9.1",

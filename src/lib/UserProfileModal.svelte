@@ -1,6 +1,7 @@
 <script>
   import { getAbortSignal } from 'svelte';
 
+  import Image from './Image.svelte';
   import Modal from './Modal.svelte';
 
   // Props
@@ -87,7 +88,7 @@
   {:else if profile}
     <div class="space-y-4">
       <div class="flex items-center space-x-4">
-        <img
+        <Image
           src={profile.avatar || 'https://placehold.co/64x64/1a202c/ffffff?text=?'}
           alt={profile.displayName}
           class="h-16 w-16 rounded-full bg-gray-600"

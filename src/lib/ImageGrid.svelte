@@ -1,4 +1,5 @@
 <script>
+  import Image from './Image.svelte';
   import ImageLink from './ImageLink.svelte';
 
   // images: Array<{ thumb?: string, fullsize?: string, alt?: string }>
@@ -17,13 +18,11 @@
             aspectRatio={img.aspectRatio}
           />
         {:else}
-          <img
+          <Image
             src={img.thumb || img.fullsize}
             alt={img.alt || 'Embedded image'}
             class="h-auto w-full rounded-lg border border-gray-600 object-cover"
-            style:aspect-ratio={
-              img.aspectRatio?.width > 0 && img.aspectRatio?.height > 0 ? `${img.aspectRatio.width} / ${img.aspectRatio.height}` : undefined
-            }
+            aspectRatio={img.aspectRatio}
           />
         {/if}
       {/if}

@@ -17,7 +17,7 @@
   }
 </script>
 
-<div class="flex min-h-screen items-center justify-center p-4">
+<main class="flex min-h-screen items-center justify-center p-4">
   <div class="w-full max-w-sm rounded-lg bg-gray-800 p-8 shadow-lg">
     <h1 class="mb-2 text-center text-3xl font-bold text-blue-400">Bluesky Client</h1>
     <p class="mb-6 text-center text-gray-400">Log in to view your feed.</p>
@@ -55,4 +55,4 @@
       {/if}
     </form>
   </div>
-</div>
+</main>

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test.describe('Bluesky App - Navigation and UI', () => {
@@ -48,17 +49,21 @@ test.describe('Bluesky App - Navigation and UI', () => {
 
   test('should have no accessibility violations on login page', async ({ page }) => {
     await page.goto('/');
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
 
-    // Check for basic accessibility requirements
-    // All images should have alt text
-    const images = page.locator('img');
-    const imageCount = await images.count();
+  test('should expose modern document and page structure', async ({ page }) => {
+    await page.goto('/');
 
-    for (let i = 0; i < imageCount; i++) {
-      const img = images.nth(i);
-      const alt = await img.getAttribute('alt');
-      expect(alt).not.toBeNull();
-    }
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('main')).toBeVisible();
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /handle/i })).toHaveAttribute('required', '');
+    await expect(page.getByRole('button', { name: /login/i })).toHaveAttribute('type', 'submit');
+
+    const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
+    expect(viewport).toContain('width=device-width');
   });
 
   test('should handle network errors gracefully', async ({ page }) => {

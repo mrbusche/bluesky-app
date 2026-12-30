@@ -1,5 +1,6 @@
 <script>
   import EmbedRenderer from './EmbedRenderer.svelte';
+  import Image from './Image.svelte';
   import RichText from './RichText.svelte';
   import { formatPostDate, sharePost } from './utils.js';
 
@@ -42,7 +43,7 @@
     }}
     aria-label={`View profile of ${item.post.author.displayName}`}
   >
-    <img
+    <Image
       src={item.post.author.avatar || 'https://placehold.co/48x48/1a202c/ffffff?text=?'}
       alt={item.post.author.displayName}
       class="h-full w-full rounded-full"

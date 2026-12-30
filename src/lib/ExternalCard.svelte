@@ -1,4 +1,5 @@
 <script>
+  import Image from './Image.svelte';
   import Link from './Link.svelte';
 
   // Generic external link card used for app.bsky.embed.external#view and similar
@@ -8,7 +9,7 @@
 
 <Link href={uri} class={`block overflow-hidden rounded-lg border border-gray-600 transition-colors hover:border-gray-500 ${className}`}>
   {#if thumb}
-    <img src={thumb} alt={title} class="h-48 w-full bg-gray-700 object-cover" />
+    <Image src={thumb} alt={title} class="h-48 w-full bg-gray-700 object-cover" />
   {/if}
   <div class="bg-gray-800 p-3">
     <h2 class="line-clamp-1 text-sm font-semibold text-white">{title}</h2>
