@@ -1,4 +1,5 @@
 <script>
+  import Image from './Image.svelte';
   import { isExternalUrl } from './utils.js';
 
   // Anchor specialized for wrapping an image. Consumers provide src & alt; styling is encapsulated here.
@@ -14,10 +15,5 @@
 </script>
 
 <a {href} target={resolvedTarget} rel={resolvedRel} aria-label={accessibleLabel} {...rest}>
-  <img
-    {src}
-    {alt}
-    class={imageClass}
-    style:aspect-ratio={aspectRatio?.width > 0 && aspectRatio?.height > 0 ? `${aspectRatio.width} / ${aspectRatio.height}` : undefined}
-  />
+  <Image {src} {alt} {aspectRatio} class={imageClass} />
 </a>

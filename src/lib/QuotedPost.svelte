@@ -1,4 +1,5 @@
 <script>
+  import Image from './Image.svelte';
   import RichText from './RichText.svelte';
 
   // Props
@@ -8,7 +9,7 @@
 {#if quotedPost}
   <div class={`rounded-lg border border-gray-600 p-3 ${className}`}>
     <div class="flex items-center space-x-2 text-sm text-gray-400">
-      <img
+      <Image
         src={quotedPost.author?.avatar || 'https://placehold.co/24x24/1a202c/ffffff?text=?'}
         class="h-6 w-6 rounded-full bg-gray-600"
         alt={quotedPost.author?.displayName || quotedPost.author?.handle}

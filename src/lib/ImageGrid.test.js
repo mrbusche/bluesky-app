@@ -63,4 +63,12 @@ describe('ImageGrid Component', () => {
     const img = container.querySelector('img');
     expect(img.getAttribute('alt')).toBe('Embedded image');
   });
+
+  it.each([true, false])('uses native lazy loading with link=%s', (link) => {
+    const images = [{ thumb: 'thumb1.jpg', alt: 'Image 1' }];
+    const { container } = render(ImageGrid, { props: { images, link } });
+    const img = container.querySelector('img');
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(img.getAttribute('decoding')).toBe('async');
+  });
 });

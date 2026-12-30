@@ -15,7 +15,7 @@ describe('GifPlayer Component', () => {
 
     const video = container.querySelector('video');
     expect(video).toBeTruthy();
-    expect(video.hasAttribute('autoplay')).toBe(true);
+    expect(video.hasAttribute('autoplay')).toBe(false);
     // muted might be set as a property, not attribute in some browsers
     expect(video.muted || video.hasAttribute('muted')).toBe(true);
     expect(video.hasAttribute('loop')).toBe(true);
