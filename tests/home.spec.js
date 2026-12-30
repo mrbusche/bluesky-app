@@ -13,8 +13,17 @@ test.describe('Bluesky App - Home Page', () => {
 
     // Wait for the login form to be visible
     await expect(page.getByRole('textbox', { name: /handle/i })).toBeVisible();
-    await expect(page.getByLabel(/app password/i)).toBeVisible();
+    await expect(page.getByLabel(/app password/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /login/i })).toBeVisible();
+  });
+
+  test('serves client metadata for this deployment', async ({ request, baseURL }) => {
+    const response = await request.get('/oauth-client-metadata.json');
+    expect(response.ok()).toBeTruthy();
+    const metadata = await response.json();
+    expect(metadata.client_id).toBe(`${new URL(baseURL).origin}/oauth-client-metadata.json`);
+    expect(metadata.redirect_uris).toContain(`${new URL(baseURL).origin}/`);
+    expect(metadata.scope).toContain('repo:app.bluesky-pwa.lastViewed');
   });
 
   test('should show validation on empty login form submission', async ({ page }) => {
@@ -36,9 +45,6 @@ test.describe('Bluesky App - Home Page', () => {
     // Check that form inputs have proper labels
     const handleInput = page.getByRole('textbox', { name: /handle/i });
     await expect(handleInput).toBeVisible();
-
-    const passwordInput = page.getByLabel(/app password/i);
-    await expect(passwordInput).toBeVisible();
 
     const loginButton = page.getByRole('button', { name: /login/i });
     await expect(loginButton).toBeVisible();

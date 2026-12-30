@@ -5,6 +5,7 @@
   import { auth } from './auth.svelte.js';
   import FeedPost from './FeedPost.svelte';
   import LoginForm from './LoginForm.svelte';
+  import { checkpointKey, LEGACY_SYNC_COLLECTION, SYNC_COLLECTION, SYNC_RKEY } from './oauth.js';
   import UserProfileModal from './UserProfileModal.svelte';
   import {
     findRestoreTarget,
@@ -24,6 +25,8 @@
   let isFetchingMore = $state(false);
   let isRestoringScroll = $state(true);
   let isSyncing = $state(false);
+  let syncError = $state('');
+  let remoteSyncAvailable = true;
   let writesEnabled = false;
   let userInteracted = false;
   let lastPageSortTime = 0;
@@ -35,15 +38,6 @@
   let profileHandle = $state('');
 
   // --- Constants ---
-  const LAST_VIEWED_POST_TIMESTAMP_KEY = 'blueskyLastViewedPostTimestamp';
-  const LAST_VIEWED_POST_URI_KEY = 'blueskyLastViewedPostUri';
-  const CHECKPOINT_KEY = 'bsky_read_checkpoint';
-
-  // Custom AT Protocol Collection for syncing
-  // We use a specific NSID (Namespace ID) to store this app's data
-  const SYNC_COLLECTION = 'app.bluesky.client.lastViewed';
-  const SYNC_RKEY = 'self';
-
   // --- Lifecycle & Initialization ---
   onMount(async () => {
     if (typeof document !== 'undefined') {
@@ -80,20 +74,6 @@
     observedPostElements.clear();
   });
 
-  async function handleLoginSuccess() {
-    isRestoringScroll = true;
-    writesEnabled = false;
-    userInteracted = false;
-    try {
-      await initializeTimeline();
-    } catch (error) {
-      console.error('Error during login success handling:', error);
-    } finally {
-      isRestoringScroll = false;
-      writesEnabled = userInteracted;
-    }
-  }
-
   async function initializeTimeline() {
     await fetchTimeline();
     await tick();
@@ -103,7 +83,7 @@
     const remote = await getRemoteCheckpoint();
     const checkpoint = remote && (!local || remote.savedAt > local.savedAt) ? remote : local;
     if (!userInteracted && checkpoint) {
-      if (checkpoint === remote) localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(remote));
+      if (checkpoint === remote) localStorage.setItem(checkpointKey(auth.session.did), JSON.stringify(remote));
       await restoreScrollPosition(checkpoint);
     }
   }
@@ -348,16 +328,12 @@
       savedAt: Date.now(),
       atTop: index < 0 && window.scrollY < 50,
     };
-    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify(checkpoint));
-    if (index >= 0) {
-      localStorage.setItem(LAST_VIEWED_POST_URI_KEY, items[index].post.uri);
-      localStorage.setItem(LAST_VIEWED_POST_TIMESTAMP_KEY, String(checkpoint.targetSortAt));
-    }
+    localStorage.setItem(checkpointKey(auth.session.did), JSON.stringify(checkpoint));
     return checkpoint;
   }
 
   async function syncToRepo(checkpoint) {
-    if (!auth.session || isRestoringScroll || !writesEnabled) return;
+    if (!auth.session || isRestoringScroll || !writesEnabled || !remoteSyncAvailable) return;
     if (isSyncing) {
       queuedSync = checkpoint;
       return;
@@ -380,6 +356,7 @@
       });
     } catch (e) {
       console.warn('Failed to sync to repo (rate limit or permission):', e);
+      syncError = 'Could not save your position across devices. Your position is still saved on this device.';
     } finally {
       isSyncing = false;
       if (queuedSync) {
@@ -392,22 +369,24 @@
 
   function readCheckpoint() {
     try {
-      const checkpoint = JSON.parse(localStorage.getItem(CHECKPOINT_KEY));
+      const checkpoint = JSON.parse(localStorage.getItem(checkpointKey(auth.session.did)));
       if (checkpoint && Array.isArray(checkpoint.anchors) && Number.isFinite(checkpoint.savedAt)) return checkpoint;
     } catch {
-      // Fall back to the legacy position.
+      return null;
     }
-    const uri = localStorage.getItem(LAST_VIEWED_POST_URI_KEY);
-    const timestamp = Number(localStorage.getItem(LAST_VIEWED_POST_TIMESTAMP_KEY));
-    if (!uri && !timestamp) return null;
-    return { anchors: uri ? [{ key: uri }] : [], targetSortAt: timestamp, savedAt: 0, legacy: true };
+    return null;
   }
 
   async function getRemoteCheckpoint() {
+    const checkpoints = await Promise.all([SYNC_COLLECTION, LEGACY_SYNC_COLLECTION].map(getRemoteCheckpointFrom));
+    return checkpoints.filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)[0] || null;
+  }
+
+  async function getRemoteCheckpointFrom(collection) {
     try {
       const { data } = await auth.agent.com.atproto.repo.getRecord({
         repo: auth.session.did,
-        collection: SYNC_COLLECTION,
+        collection,
         rkey: SYNC_RKEY,
       });
 
@@ -425,7 +404,11 @@
         legacy: true,
       };
     } catch (e) {
-      if (e.status !== 404) console.warn('Could not fetch remote scroll position:', e);
+      if (e.status !== 404) {
+        console.warn('Could not fetch remote scroll position:', e);
+        remoteSyncAvailable = false;
+        syncError = 'Could not load your saved position from other devices. Reload to retry syncing.';
+      }
       return null;
     }
   }
@@ -541,6 +524,9 @@
       </header>
 
       <main>
+        {#if syncError}
+          <p role="status" class="p-4 text-sm text-yellow-300">{syncError}</p>
+        {/if}
         {#each displayItems as entry (getFeedEntryKey(entry))}
           {#if entry.type === 'threadGroup'}
             <div class="border-b border-gray-700 bg-gray-800/30">
@@ -583,7 +569,7 @@
       {/if}
     </div>
   {:else}
-    <LoginForm onLoginSuccess={handleLoginSuccess} />
+    <LoginForm />
   {/if}
 </div>
 
