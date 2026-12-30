@@ -1,6 +1,7 @@
 <script>
   import EmbedRenderer from './EmbedRenderer.svelte';
-  import { formatPostDate, getFeedItemKey, renderTextWithLinks, sharePost } from './utils.js';
+  import RichText from './RichText.svelte';
+  import { formatPostDate, getFeedItemKey, sharePost } from './utils.js';
 
   const { item, isThreadView = false, connectUp = false, connectDown = false, onlike, onprofile } = $props();
 
@@ -13,17 +14,6 @@
 
   function handleProfileClick(handle) {
     onprofile?.({ handle });
-  }
-
-  function handleMentionClick(e) {
-    const target = e.target;
-    if (target.dataset.mentionDid) {
-      const mentionText = target.textContent;
-      const handle = mentionText.startsWith('@') ? mentionText.slice(1) : mentionText;
-      handleProfileClick(handle);
-      e.preventDefault();
-      e.stopPropagation();
-    }
   }
 
   async function handleShare() {
@@ -153,14 +143,8 @@
       </div>
     </div>
 
-    <div
-      class="mt-1 break-words whitespace-pre-wrap text-white"
-      onclick={handleMentionClick}
-      onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && handleMentionClick(e)}
-      role="button"
-      tabindex="0"
-    >
-      {@html renderTextWithLinks(item.post.record.text, item.post.record.facets)}
+    <div class="mt-1 break-words whitespace-pre-wrap text-white">
+      <RichText text={item.post.record.text} facets={item.post.record.facets} onprofile={handleProfileClick} />
     </div>
 
     {#if item.post.embed}

@@ -6,7 +6,7 @@ import {
   getFeedEntryKey,
   isExternalUrl,
   processFeed,
-  renderTextWithLinks,
+  richTextSegments,
   sharePost,
   toggleLike,
 } from './utils.js';
@@ -115,114 +115,39 @@ describe('escapeHtml', () => {
   });
 });
 
-describe('renderTextWithLinks', () => {
-  it('should return escaped text when no facets provided', () => {
-    const text = 'Hello world';
-    expect(renderTextWithLinks(text)).toBe('Hello world');
-  });
-
-  it('should replace newlines with <br>', () => {
-    const text = 'Line 1\nLine 2';
-    expect(renderTextWithLinks(text)).toBe('Line 1<br>Line 2');
-  });
-
-  it('should escape HTML in plain text', () => {
-    const text = '<script>alert("XSS")</script>';
-    expect(renderTextWithLinks(text)).toBe('&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt;');
-  });
-
-  it('should render links from facets', () => {
-    const text = 'Check out example.com';
+describe('richTextSegments', () => {
+  it('uses UTF-8 byte offsets and sorts facets', () => {
     const facets = [
-      {
-        index: { byteStart: 10, byteEnd: 21 },
-        features: [
-          {
-            $type: 'app.bsky.richtext.facet#link',
-            uri: 'https://example.com',
-          },
-        ],
-      },
+      { index: { byteStart: 12, byteEnd: 17 }, features: [{ $type: 'app.bsky.richtext.facet#tag', tag: 'svelte' }] },
+      { index: { byteStart: 5, byteEnd: 11 }, features: [{ $type: 'app.bsky.richtext.facet#mention', did: 'did:plc:alice' }] },
     ];
-    const result = renderTextWithLinks(text, facets);
-    expect(result).toContain('<a href="https://example.com"');
-    expect(result).toContain('target="_blank"');
-    expect(result).toContain('rel="noopener noreferrer"');
-    expect(result).toContain('example.com</a>');
+    expect(richTextSegments('😊 @alice #test', facets)).toEqual([
+      { text: '😊 ' },
+      { text: '@alice', did: 'did:plc:alice' },
+      { text: ' ' },
+      { text: '#test', href: 'https://bsky.app/hashtag/svelte' },
+    ]);
   });
 
-  it('should handle empty facets array', () => {
-    const text = 'Hello world';
-    expect(renderTextWithLinks(text, [])).toBe('Hello world');
-  });
-
-  it('should handle null or undefined text', () => {
-    expect(renderTextWithLinks(null)).toBe('');
-    expect(renderTextWithLinks('')).toBe('');
-  });
-
-  it('should render mentions from facets', () => {
-    const text = 'Hello @alice.bsky.social how are you?';
+  it('discards overlapping, out-of-range and non-boundary facets without losing text', () => {
+    const link = [{ $type: 'app.bsky.richtext.facet#link', uri: 'https://example.com' }];
     const facets = [
-      {
-        index: { byteStart: 6, byteEnd: 24 },
-        features: [
-          {
-            $type: 'app.bsky.richtext.facet#mention',
-            did: 'did:plc:1234567890',
-          },
-        ],
-      },
+      { index: { byteStart: 1, byteEnd: 4 }, features: link },
+      { index: { byteStart: 4, byteEnd: 6 }, features: link },
+      { index: { byteStart: 5, byteEnd: 7 }, features: link },
+      { index: { byteStart: 7, byteEnd: 99 }, features: link },
+      { features: link },
     ];
-    const result = renderTextWithLinks(text, facets);
-    expect(result).toContain('data-mention-did="did:plc:1234567890"');
-    expect(result).toContain('class="text-blue-400 hover:underline cursor-pointer"');
-    expect(result).toContain('@alice.bsky.social');
+    expect(richTextSegments('😊abc', facets)).toEqual([{ text: '😊' }, { text: 'ab', href: 'https://example.com' }, { text: 'c' }]);
   });
 
-  it('should handle both links and mentions in same text', () => {
-    const text = 'Hey @bob check out example.com';
-    const facets = [
-      {
-        index: { byteStart: 4, byteEnd: 8 },
-        features: [
-          {
-            $type: 'app.bsky.richtext.facet#mention',
-            did: 'did:plc:bob123',
-          },
-        ],
-      },
-      {
-        index: { byteStart: 19, byteEnd: 30 },
-        features: [
-          {
-            $type: 'app.bsky.richtext.facet#link',
-            uri: 'https://example.com',
-          },
-        ],
-      },
-    ];
-    const result = renderTextWithLinks(text, facets);
-    expect(result).toContain('data-mention-did="did:plc:bob123"');
-    expect(result).toContain('<a href="https://example.com"');
-  });
-
-  it('should escape HTML in mention text', () => {
-    const text = 'Hello @<script>alert("xss")</script>';
-    const facets = [
-      {
-        index: { byteStart: 6, byteEnd: 36 },
-        features: [
-          {
-            $type: 'app.bsky.richtext.facet#mention',
-            did: 'did:plc:test',
-          },
-        ],
-      },
-    ];
-    const result = renderTextWithLinks(text, facets);
-    expect(result).toContain('&lt;script&gt;');
-    expect(result).not.toContain('<script>');
+  it('leaves unsafe links as text and preserves empty inputs', () => {
+    expect(
+      richTextSegments('link', [
+        { index: { byteStart: 0, byteEnd: 4 }, features: [{ $type: 'app.bsky.richtext.facet#link', uri: 'javascript:alert(1)' }] },
+      ]),
+    ).toEqual([{ text: 'link' }]);
+    expect(richTextSegments(null)).toEqual([]);
   });
 });
 
