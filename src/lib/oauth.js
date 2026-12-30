@@ -1,5 +1,5 @@
 export const LEGACY_SYNC_COLLECTION = 'app.bluesky.client.lastViewed';
-export const SYNC_COLLECTION = 'app.netlify.bluesky-pwa.lastViewed';
+export const SYNC_COLLECTION = 'app.bluesky-pwa.lastViewed';
 export const SYNC_RKEY = 'self';
 
 const appView = 'did:web:api.bsky.app%23bsky_appview';

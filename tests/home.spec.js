@@ -23,7 +23,7 @@ test.describe('Bluesky App - Home Page', () => {
     const metadata = await response.json();
     expect(metadata.client_id).toBe(`${new URL(baseURL).origin}/oauth-client-metadata.json`);
     expect(metadata.redirect_uris).toContain(`${new URL(baseURL).origin}/`);
-    expect(metadata.scope).toContain('repo:app.netlify.bluesky-pwa.lastViewed');
+    expect(metadata.scope).toContain('repo:app.bluesky-pwa.lastViewed');
   });
 
   test('should show validation on empty login form submission', async ({ page }) => {
