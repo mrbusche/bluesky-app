@@ -45,6 +45,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     include: ['src/tests/**/*.test.{js,ts}'],
+    pool: 'vmThreads',
   },
   resolve: {
     conditions: ['browser'],
