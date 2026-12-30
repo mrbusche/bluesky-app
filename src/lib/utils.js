@@ -7,60 +7,40 @@ export const escapeHtml = (unsafe) => {
   return unsafe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 };
 
-// Renders text with Bluesky facets (links) into HTML. Consumers should insert with {@html ...}
-export const renderTextWithLinks = (text, facets) => {
-  if (!text) return '';
-  if (!facets || facets.length === 0) {
-    return escapeHtml(text).replace(/\n/g, '<br>');
-  }
+export const richTextSegments = (text, facets) => {
+  if (!text) return [];
 
-  const encoder = new TextEncoder();
+  const bytes = new TextEncoder().encode(text);
   const decoder = new TextDecoder();
-  const bytes = encoder.encode(text);
-
-  const sortedFacets = [...facets].sort((a, b) => a.index.byteStart - b.index.byteStart);
-
-  let result = '';
+  const segments = [];
   let lastIndex = 0;
+  const sortedFacets = (Array.isArray(facets) ? facets : [])
+    .filter((facet) => Number.isInteger(facet?.index?.byteStart) && Number.isInteger(facet?.index?.byteEnd))
+    .sort((a, b) => a.index.byteStart - b.index.byteStart);
 
   for (const facet of sortedFacets) {
     const { byteStart, byteEnd } = facet.index;
+    if (byteStart < lastIndex || byteStart < 0 || byteEnd <= byteStart || byteEnd > bytes.length) continue;
+    // UTF-8 continuation bytes cannot start or end a facet.
+    if ((bytes[byteStart] & 0xc0) === 0x80 || (byteEnd < bytes.length && (bytes[byteEnd] & 0xc0) === 0x80)) continue;
 
-    if (byteStart > lastIndex) {
-      const beforeBytes = bytes.slice(lastIndex, byteStart);
-      const beforeText = decoder.decode(beforeBytes);
-      result += escapeHtml(beforeText);
-    }
-
-    const facetBytes = bytes.slice(byteStart, byteEnd);
-    const facetText = decoder.decode(facetBytes);
-
-    const linkFeature = facet.features?.find((f) => f.$type === 'app.bsky.richtext.facet#link');
-    const mentionFeature = facet.features?.find((f) => f.$type === 'app.bsky.richtext.facet#mention');
-
-    if (linkFeature?.uri && isExternalUrl(linkFeature.uri)) {
-      result += `<a href="${escapeHtml(linkFeature.uri)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline">${escapeHtml(
-        facetText,
-      )}</a>`;
-    } else if (mentionFeature?.did) {
-      // Render mention as a clickable span with data attribute
-      result += `<span class="text-blue-400 hover:underline cursor-pointer" data-mention-did="${escapeHtml(mentionFeature.did)}" role="button" tabindex="0">${escapeHtml(
-        facetText,
-      )}</span>`;
-    } else {
-      result += escapeHtml(facetText);
-    }
-
+    if (byteStart > lastIndex) segments.push({ text: decoder.decode(bytes.slice(lastIndex, byteStart)) });
+    const segment = { text: decoder.decode(bytes.slice(byteStart, byteEnd)) };
+    const features = Array.isArray(facet.features) ? facet.features : [];
+    const link = features.find(
+      (feature) => feature?.$type === 'app.bsky.richtext.facet#link' && typeof feature.uri === 'string' && isExternalUrl(feature.uri),
+    );
+    const mention = features.find((feature) => feature?.$type === 'app.bsky.richtext.facet#mention' && typeof feature.did === 'string');
+    const tag = features.find((feature) => feature?.$type === 'app.bsky.richtext.facet#tag' && typeof feature.tag === 'string');
+    if (link) segment.href = link.uri;
+    else if (mention?.did) segment.did = mention.did;
+    else if (tag?.tag) segment.href = `https://bsky.app/hashtag/${encodeURIComponent(tag.tag.toWellFormed())}`;
+    segments.push(segment);
     lastIndex = byteEnd;
   }
 
-  if (lastIndex < bytes.length) {
-    const afterBytes = bytes.slice(lastIndex);
-    const afterText = decoder.decode(afterBytes);
-    result += escapeHtml(afterText);
-  }
-
-  return result.replace(/\n/g, '<br>');
+  if (lastIndex < bytes.length) segments.push({ text: decoder.decode(bytes.slice(lastIndex)) });
+  return segments;
 };
 
 export const formatPostDate = (dateString) => {

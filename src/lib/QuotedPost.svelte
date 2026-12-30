@@ -1,5 +1,5 @@
 <script>
-  import { renderTextWithLinks } from './utils.js';
+  import RichText from './RichText.svelte';
 
   // Props
   const { quotedPost = null, className = '', showUserProfile = null, children } = $props();
@@ -16,33 +16,8 @@
       <span class="font-bold text-white">{quotedPost.author?.displayName || quotedPost.author?.handle}</span>
       <span class="truncate">@{quotedPost.author?.handle}</span>
     </div>
-    <div
-      class="mt-2 text-sm break-words whitespace-pre-wrap text-white"
-      role="button"
-      tabindex="0"
-      onclick={(e) => {
-        if (showUserProfile) {
-          const target = e.target;
-          if (target.dataset.mentionDid) {
-            const mentionText = target.textContent;
-            const handle = mentionText.startsWith('@') ? mentionText.slice(1) : mentionText;
-            showUserProfile(handle);
-          }
-        }
-      }}
-      onkeydown={(e) => {
-        if (showUserProfile && (e.key === 'Enter' || e.key === ' ')) {
-          const target = e.target;
-          if (target.dataset.mentionDid) {
-            const mentionText = target.textContent;
-            const handle = mentionText.startsWith('@') ? mentionText.slice(1) : mentionText;
-            showUserProfile(handle);
-            e.preventDefault();
-          }
-        }
-      }}
-    >
-      {@html renderTextWithLinks(quotedPost.value?.text, quotedPost.value?.facets)}
+    <div class="mt-2 text-sm break-words whitespace-pre-wrap text-white">
+      <RichText text={quotedPost.value?.text} facets={quotedPost.value?.facets} onprofile={showUserProfile} />
     </div>
 
     {#if quotedPost.embeds && quotedPost.embeds.length > 0}
