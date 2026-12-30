@@ -11,20 +11,45 @@ import {
   toggleLike,
 } from './utils.js';
 
-describe('feed entry keys', () => {
-  it('creates a stable key for posts and thread groups', () => {
-    const reply = (uri, parentUri) => ({
-      post: { uri, author: { did: 'did:example:author' } },
-      reply: { parent: { uri: parentUri } },
-    });
-    const first = reply('at://first', 'at://second');
-    const second = reply('at://second', 'at://root');
+describe('processFeed threading', () => {
+  const post = (uri, second, parentUri, did = 'did:example:author') => ({
+    post: {
+      uri,
+      author: { did },
+      record: {
+        createdAt: `2024-01-01T00:00:0${second}Z`,
+        reply: parentUri ? { root: { uri: 'root' }, parent: { uri: parentUri } } : undefined,
+      },
+    },
+  });
+  const uris = (entry) => entry.items.map((item) => item.post.uri);
 
-    const entries = processFeed([first, second]);
+  it('collects scattered, unordered thread posts into one entry', () => {
+    const other = post('other', 9, null, 'did:example:other');
+    const entries = processFeed([post('b', 2, 'a'), other, post('root', 0), post('c', 3, 'b'), post('a', 1, 'root')]);
 
-    expect(entries).toHaveLength(1);
-    expect(entries[0].type).toBe('threadGroup');
-    expect(getFeedEntryKey(entries[0])).toBe('thread:at://first|at://second');
+    expect(entries.map((entry) => entry.type)).toEqual(['threadGroup', 'post']);
+    expect(uris(entries[0])).toEqual(['c', 'b', 'a', 'root']);
+    expect(entries[0].hasHiddenPosts).toBe(true);
+  });
+
+  it('keeps the entry key when more of the thread loads and ignores duplicates', () => {
+    const [before] = processFeed([post('b', 2, 'a'), post('a', 1, 'root')]);
+    const [after] = processFeed([post('b', 2, 'a'), post('a', 1, 'root'), post('a', 1, 'root'), post('root', 0)]);
+
+    expect(getFeedEntryKey(after)).toBe(getFeedEntryKey(before));
+    expect(uris(after)).toEqual(['b', 'a', 'root']);
+  });
+
+  it('only reports hidden posts when there is a gap', () => {
+    expect(processFeed([post('a', 1, 'root'), post('root', 0)])[0].hasHiddenPosts).toBe(false);
+    expect(processFeed([post('b', 2, 'a'), post('root', 0)])[0].hasHiddenPosts).toBe(true);
+  });
+
+  it('does not merge reposts into the original thread', () => {
+    const repost = { ...post('root', 0), reason: { $type: 'app.bsky.feed.defs#reasonRepost', by: { did: 'did:example:reposter' } } };
+
+    expect(processFeed([repost, post('a', 1, 'root')]).map((entry) => entry.type)).toEqual(['post', 'post']);
   });
 });
 

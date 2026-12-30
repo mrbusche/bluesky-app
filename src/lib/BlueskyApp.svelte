@@ -552,14 +552,14 @@
                 onprofile={(e) => showUserProfile(e.handle)}
               />
 
-              {#if entry.items.length > 1}
+              {#if entry.hasHiddenPosts}
                 <button
                   onclick={() => openThread(entry.items[0])}
                   type="button"
                   class="relative block flex w-full cursor-pointer items-center py-2 pl-16 text-left text-sm font-semibold text-blue-400 transition-colors hover:bg-gray-800"
                 >
                   <div class="absolute top-0 bottom-0 left-[39px] h-full w-0.5 bg-gray-600"></div>
-                  <span class="ml-2">Show full thread ({entry.items.length + 1} posts)</span>
+                  <span class="ml-2">Show full thread</span>
                 </button>
               {/if}
 

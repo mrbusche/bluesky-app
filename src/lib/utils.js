@@ -175,44 +175,45 @@ export function flattenThread(thread) {
   return posts;
 }
 
+const getRootUri = (item) => item.post.record?.reply?.root?.uri || item.reply?.root?.uri || item.post.uri;
+const getParentUri = (item) => item.post.record?.reply?.parent?.uri || item.reply?.parent?.uri;
+
+// Groups an author's posts from the same thread, even when they are not adjacent in the feed.
+// Each group takes the position of its first post in the feed; its items are ordered newest first.
 export function processFeed(posts) {
-  const items = [];
-  let i = 0;
+  const threads = new Map();
+  const seen = new Set();
 
-  while (i < posts.length) {
-    const current = posts[i];
-    const thread = [current];
-    let j = i + 1;
+  for (const item of posts) {
+    const itemKey = getFeedItemKey(item);
+    if (seen.has(itemKey)) continue;
+    seen.add(itemKey);
 
-    while (j < posts.length) {
-      const next = posts[j];
-      const prevInGroup = thread[thread.length - 1];
+    // Reposts are separate timeline events, so they are only grouped with the same reposter's reposts
+    const reposter = item.reason?.$type === 'app.bsky.feed.defs#reasonRepost' ? item.reason.by?.did : '';
+    const threadKey = `${reposter}|${item.post.author.did}|${getRootUri(item)}`;
 
-      const sameAuthor = prevInGroup.post.author.did === next.post.author.did;
-      const isReplyToNext = prevInGroup.reply?.parent?.uri === next.post.uri;
-
-      if (sameAuthor && isReplyToNext) {
-        thread.push(next);
-        j++;
-      } else {
-        break;
-      }
-    }
-
-    if (thread.length > 1) {
-      const itemKeys = thread.map(getFeedItemKey).filter(Boolean);
-      items.push({
-        type: 'threadGroup',
-        key: itemKeys.length ? `thread:${itemKeys.join('|')}` : `thread:${i}:${j}`,
-        items: thread,
-      });
-      i = j;
-    } else {
-      items.push({ type: 'post', key: getFeedItemKey(current) || `post:${i}`, item: current });
-      i++;
-    }
+    if (!threads.has(threadKey)) threads.set(threadKey, []);
+    threads.get(threadKey).push(item);
   }
-  return items;
+
+  return Array.from(threads, ([threadKey, thread]) => {
+    if (thread.length === 1) return { type: 'post', key: getFeedItemKey(thread[0]), item: thread[0] };
+
+    thread.sort((a, b) => Date.parse(b.post.record?.createdAt) - Date.parse(a.post.record?.createdAt) || 0);
+
+    const newest = thread[0];
+    const oldest = thread[thread.length - 1];
+    const rootUri = getRootUri(oldest);
+    const hasGapAfterRoot = oldest.post.uri !== rootUri && getParentUri(oldest) !== rootUri;
+
+    return {
+      type: 'threadGroup',
+      key: `thread:${threadKey}`,
+      items: thread,
+      hasHiddenPosts: thread.length > 2 || getParentUri(newest) !== oldest.post.uri || hasGapAfterRoot,
+    };
+  });
 }
 
 // Share a post using the Web Share API (with fallback to clipboard)
@@ -289,12 +290,7 @@ export function getFeedItemKey(item) {
 
 export function getFeedEntryKey(entry) {
   if (!entry) return null;
-  if (entry.key) return entry.key;
-  if (entry.type === 'threadGroup') {
-    const itemKeys = entry.items?.map(getFeedItemKey).filter(Boolean) ?? [];
-    return itemKeys.length ? `thread:${itemKeys.join('|')}` : null;
-  }
-  return getFeedItemKey(entry.item);
+  return entry.key || getFeedItemKey(entry.item);
 }
 
 export function getFeedItemSortTime(item) {
