@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 const mocks = vi.hoisted(() => ({
   getPostThread: vi.fn(),
   like: vi.fn(),
+  deleteLike: vi.fn(),
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -25,7 +26,7 @@ vi.mock('$app/state', async () => {
 vi.mock('#lib/auth.svelte.js', () => ({
   auth: {
     session: { did: 'did:plc:me' },
-    agent: { getPostThread: mocks.getPostThread, like: mocks.like },
+    agent: { getPostThread: mocks.getPostThread, like: mocks.like, deleteLike: mocks.deleteLike },
     init: vi.fn(),
   },
 }));
@@ -106,6 +107,43 @@ describe('thread loading', () => {
     render(ThreadPage);
     await waitFor(() => expect(screen.getByText('This post could not be displayed.')).toBeTruthy());
     expect(screen.getByText('good post')).toBeTruthy();
+  });
+
+  it('updates the displayed post optimistically and confirms a successful like', async () => {
+    let resolveLike;
+    mocks.getPostThread.mockResolvedValueOnce(thread('post'));
+    mocks.like.mockImplementationOnce(() => new Promise((resolve) => (resolveLike = resolve)));
+    mocks.deleteLike.mockResolvedValueOnce({});
+
+    render(ThreadPage);
+    await screen.findByText('post');
+    await fireEvent.click(screen.getByRole('button', { name: 'Like post' }));
+    expect(screen.getByRole('button', { name: 'Unlike post' })).toBeTruthy();
+    resolveLike({ uri: 'at://like/1' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unlike post' })).toBeTruthy());
+    await tick();
+    expect(screen.getByRole('button', { name: 'Unlike post' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Unlike post' }));
+    expect(mocks.deleteLike).toHaveBeenCalledWith('at://like/1');
+    expect(mocks.getPostThread).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows loading and restores server data when a like fails', async () => {
+    let resolveRefresh;
+    mocks.getPostThread
+      .mockResolvedValueOnce(thread('post'))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveRefresh = resolve)));
+    mocks.like.mockRejectedValueOnce(new Error('failed'));
+
+    const { container } = render(ThreadPage);
+    await screen.findByText('post');
+    await fireEvent.click(screen.getByRole('button', { name: 'Like post' }));
+    await waitFor(() => expect(mocks.getPostThread).toHaveBeenCalledTimes(2));
+    expect(container.querySelector('.animate-spin')).toBeTruthy();
+    expect(screen.queryByText('post')).toBeNull();
+    resolveRefresh(thread('post'));
+    await screen.findByText('post');
+    expect(screen.getByRole('button', { name: 'Like post' })).toBeTruthy();
   });
 
   it('does not refresh the new thread when a like on the old thread fails', async () => {
