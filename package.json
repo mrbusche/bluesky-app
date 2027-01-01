@@ -21,7 +21,7 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "@atproto/api": "0.35.0",
+    "@atproto/api": "0.35.1",
     "@atproto/oauth-client-browser": "0.6.2",
     "hls.js": "1.7.5"
   },
@@ -29,7 +29,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.66.1",
     "@sveltejs/adapter-netlify": "7.1.2",
-    "@sveltejs/kit": "3.7.0",
+    "@sveltejs/kit": "3.7.1",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
